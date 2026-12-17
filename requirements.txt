@@ -1,0 +1,18 @@
+# 实测环境：Python 3.13.18, Linux x86_64 (glibc 2.39), 4 核 CPU, 无 GPU
+# AD 后端实测：llvm_ad_rgb（Dr.Jit 使用系统的 libLLVM，本机为 LLVM 17/18/20）
+# GPU 后端 cuda_ad_rgb 已包含在 mitsuba 轮子里，只需要 NVIDIA 驱动 >= 535；本机无 GPU，未实测
+mitsuba==3.9.1
+drjit==1.5.0
+cholespy==2.2.0        # mi.ad.LargeSteps 依赖
+numpy==2.5.5
+scipy==1.18.1
+scikit-image==0.26.0   # marching cubes
+trimesh==5.2.5         # PLY / GLB 读写与网格清理
+matplotlib==3.11.2
+pillow==13.0.0
+# Notebook 运行
+ipykernel==7.4.0
+nbconvert==7.18.0
+nbclient==0.11.0
+nbformat==5.11.1
+notebook==7.7.0
