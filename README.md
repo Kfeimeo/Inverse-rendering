@@ -1,1 +1,167 @@
-# Inverse-rendering
+# 设定图 → 3D 粗模 → Mitsuba 3 多视角轮廓拟合
+
+把原创或有权使用的角色设定图（正 / 侧 / 背，可加斜视、俯视、配饰图）转成可编辑的静态三角网格粗模，
+并用 Mitsuba 3 可微渲染对几何做多视角轮廓拟合。主入口是 `character_reconstruction.ipynb`，
+**Run All 默认跑自带的合成样例**（程序生成的原创几何体；不联网、不用预训练权重或第三方素材）。
+
+| 文件 | 作用 |
+|---|---|
+| `character_reconstruction.ipynb` | 主 Notebook（说明 + 可执行单元） |
+| `charrecon.py` | 重建用的函数：相机 / 清单 / 视觉外壳 / Marching Cubes / 配饰 / Mitsuba 拟合 / 评估 |
+| `synthetic_target.py` | 只负责生成合成参考图、遮罩、清单和独立评估用的真值 |
+| `examples/scene.example.json` | 用户数据的完整清单示例（正、侧、背、45°、俯视 + 一个配饰） |
+| `requirements.txt` | 实测通过的版本 |
+| `character_reconstruction.executed.ipynb` | 合成样例 quick 配置在 CPU 上的实测执行结果 |
+| `examples/viewer.sample.html` | 合成样例的交互式 3D 查看器，可直接用浏览器打开 |
+
+## 安装
+
+```bash
+python3 -m venv .venv
+```
+
+```bash
+. .venv/bin/activate
+```
+
+```bash
+pip install -r requirements.txt
+```
+
+`llvm_ad_rgb` 需要系统里有 LLVM 动态库（Dr.Jit 在运行时加载它）。缺少时 Notebook 第 1 节会报出具体错误：
+Linux `apt install llvm`，macOS `brew install llvm`，或设置 `DRJIT_LIBLLVM_PATH` 指向 `libLLVM.so`。
+
+## 内核选择
+
+在 JupyterLab / VS Code 里选择上面这个 `.venv` 的 Python 作为内核。想让它出现在内核列表里：
+
+```bash
+python -m ipykernel install --user --name charrecon --display-name "Python (charrecon)"
+```
+
+（无界面执行时加 `--ExecutePreprocessor.kernel_name=charrecon`；不加则使用当前环境的 `python3` 内核。）
+
+## 运行
+
+普通 CPU，交互式：打开 Notebook → Run All。
+
+无界面执行（本仓库实测使用的命令）：
+
+```bash
+jupyter nbconvert --to notebook --execute character_reconstruction.ipynb --output character_reconstruction.executed.ipynb
+```
+
+高质量配置（384px、体素 0.0125、更多迭代；本机 4 核 CPU 实测约 16 分钟）：
+
+```bash
+CHARRECON_MODE=full jupyter nbconvert --to notebook --execute character_reconstruction.ipynb --output character_reconstruction.full.executed.ipynb --ExecutePreprocessor.timeout=3600
+```
+
+用自己的数据：改 Notebook 第 0 节的 `DATA = "user"` 和 `USER_MANIFEST`，或者
+
+```bash
+CHARRECON_DATA=user CHARRECON_MANIFEST=my_character/scene.json jupyter nbconvert --to notebook --execute character_reconstruction.ipynb --output my_character.executed.ipynb
+```
+
+可用的环境变量：`CHARRECON_MODE`（quick / full）、`CHARRECON_DATA`（synthetic / images / user）、`CHARRECON_IMAGES`、`CHARRECON_MANIFEST`、
+`CHARRECON_OUT`（产物目录）、`CHARRECON_SYNTH_PROJECTION`（合成清单用 orthographic 或 perspective）、
+`CHARRECON_DEVICE`（auto / cuda / llvm）、`CHARRECON_GPU_INDEX`、`CHARRECON_GPU_PRESET`（1 = 采样数 ×4）、`CHARRECON_BACKWARD_PER_VIEW`（auto / 1 / 0）。
+
+## GPU
+
+默认 `DEVICE="auto"`：有可用的 NVIDIA GPU 就用 `cuda_ad_rgb`，否则自动回退到 `llvm_ad_rgb` 并打印原因。
+需要 NVIDIA 显卡和较新的驱动（≥ 535，自带 OptiX）；`pip install mitsuba` 的官方轮子已包含 CUDA variant，不需要另装 CUDA Toolkit。
+
+强制用 GPU（不可用时报错而不是悄悄用 CPU）、指定第 0 块显卡、采样数 ×4：
+
+```bash
+CHARRECON_DEVICE=cuda CHARRECON_GPU_INDEX=0 CHARRECON_GPU_PRESET=1 CHARRECON_MODE=full jupyter nbconvert --to notebook --execute character_reconstruction.ipynb --output character_reconstruction.gpu.executed.ipynb --ExecutePreprocessor.timeout=3600
+```
+
+**`cuda_ad_rgb` 路径在编写时没有 GPU 可用，未实测**；实测过的是自动回退到 CPU，以及在 CPU 上验证的两条 GPU 专用代码路径
+（逐视图反传的梯度与一次性反传一致到 1e-7；评估渲染分遍与单遍只差采样噪声）。第一次在 GPU 上跑如果报错，
+请把 Notebook 第 1 节打印的后端日志发回来。
+
+可调的 GPU 相关超参数（都在 `cfg["device"]` 与 `cfg["render"]`，Notebook 第 1 节有同一张表）：
+
+| 参数 | 作用 | 建议 |
+|---|---|---|
+| `device.prefer` | `auto` / `cuda` / `llvm` | 要确保在 GPU 上跑用 `cuda` |
+| `device.gpu_index` | 选显卡（`CUDA_VISIBLE_DEVICES`，须在导入 mitsuba 前设置） | 多卡机器 |
+| `render.spp_train` | 每步主采样数；显存、耗时线性增长 | GPU 上 32~64 |
+| `render.sppp` | 轮廓边界采样数，决定梯度噪声 | GPU 上 64~128，最值得加 |
+| `render.spp_eval` | 评估 / 检查点渲染采样数 | 64~256 |
+| 图像分辨率 | 波前 = 宽 × 高 × spp | 显存不够先降它或降 spp |
+| `device.backward_per_view` | 逐视图渲染 + 反传，显存峰值约 1 个视图 | GPU 默认开；显存充裕可关 |
+| `device.max_wavefront` | 评估渲染单遍波前上限，超过自动分遍 | 默认 2^26；≤ 8 GB 显存用 2^24 |
+| `device.flush_malloc_every` | 每隔几步归还缓存的显存 | 共用显卡时调小，独占可设 0 |
+| `device.gpu_preset` / `gpu_spp_scale` | 在 GPU 上把三个采样数统一乘倍数 | 默认 ×4 |
+| `stages.*.iters`、`hull.voxel_size` | 迭代数、网格密度 | GPU 上可用 `full` 或更细 |
+| `device.llvm_threads` | CPU 后端线程数 | 仅回退到 CPU 时有用 |
+| `device.launch_blocking` | CUDA 同步执行 | 仅排查报错 |
+
+视觉外壳、Marching Cubes、指标计算仍在 CPU 上（NumPy / SciPy，耗时很小），GPU 只加速 Mitsuba 的渲染与反传。
+
+## 只给图片就运行（`DATA="images"`）
+
+不想写清单时，把每个视图的图片路径填进 Notebook 第 0 节的 `IMAGES`，并把 `DATA` 改成 `"images"`：
+
+```python
+DATA = "images"
+IMAGES = {
+    "front": "my_character/front.png",
+    "side":  "my_character/side.png",      # side = 看到角色左侧；看右侧用 side_right
+    "back":  "my_character/back.png",
+    "oblique45": {"path": "my_character/45.png", "azimuth_deg": 45, "use": "holdout"},   # 可选
+}
+```
+
+程序会自动：用透明通道、或"与图像边界连通的纯色背景"得到遮罩 → 按遮罩包围盒把各图缩放到同一身高并对齐 →
+斜视图与其余视图的外壳做水平配准 → 写出 `input_images/scene.json`。无界面执行时可以把这个字典存成 JSON 文件：
+
+```bash
+CHARRECON_DATA=images CHARRECON_IMAGES=my_character/images.json jupyter nbconvert --to notebook --execute character_reconstruction.ipynb --output my_character.executed.ipynb
+```
+
+要求与限制：
+
+* 各图是**同一姿势的正交视图**，角色完整不被裁切；至少要有 正面或背面 + 侧面。
+* 背景须透明或纯色（容差 `BG_TOLERANCE`）。渐变、有纹理、带投影的背景抠不干净，给该视图加 `"mask": "手工遮罩.png"`。
+* 只重建整体外形。配饰、部件遮罩、关键点要在生成的 `scene.json` 里手工补充，再改用 `DATA="user"`。
+* Notebook 2.1 节会显示实际得到的遮罩，**请先看一眼再相信结果**。
+
+实测：把合成样例的四张图分别缩放、平移并贴到白色 / 米色 / 透明 / 深色背景上再输入，quick 配置下
+拟合视图 IoU 0.893 → 0.947，留出 45° 视图 0.865 → 0.887。没有用真实手绘设定图测过。
+
+## 交互式 3D 查看器
+
+每次运行都会写出 `viewer.html`：一个自包含的网页（three.js 已内嵌，不联网），用浏览器直接打开即可。
+左键拖动旋转、滚轮缩放、右键拖动平移，顶部按钮在 细化模型 / 粗模 / 严格外壳 之间切换，侧栏显示顶点数、面数和指标。
+Notebook 第 6.0 节也会内嵌显示细化模型（Jupyter 和 Colab 都可以）。`examples/viewer.sample.html` 是合成样例的查看器，可以先打开看效果。
+其他软件（Blender 等）请导入 `model.glb` 或 `refined.ply`。
+
+## 准备自己的数据
+
+1. 每个视图一张图。必需的几何输入是**轮廓遮罩**：同尺寸灰度 PNG（白 = 角色），或带透明通道的 PNG。
+   不透明设定图需要手工把角色涂白、背景涂黑另存为遮罩。一张设定表上的多个视图先用 `charrecon.split_sheet()` 裁开。
+2. 照 `examples/scene.example.json` 写清单，路径相对清单文件。坐标约定：右手系、Y 向上、+Z 是角色正面、
+   +X 是角色自己的左手；`azimuth_deg` 0 = 正面、90 = 角色左侧、180 = 背面；像素原点在左上角，像素中心在 `i + 0.5`。
+   没有物理尺寸就用归一化身高（脚底 y=0，头顶 y=1），`ortho_height = 图高(px) ÷ 每世界单位的像素数`。
+3. 建议在所有视图上点同一套关键点（`foot_sole`、`head_top`、`shoulder_l/r` 等）：Notebook 2.2 节用它们检查左右、正背和比例。
+4. 部件 / 配饰：`part_masks` 用三态灰度（白 = 看得见的部件，灰 = 被遮挡不确定，黑 = 不是）；
+   配饰另给独立图遮罩、宽度（`real_width` 或 `width_rel_head`）、厚度、锚点。
+
+## 产物（`outputs/<data>_<mode>/`）
+
+`coarse.ply`（拟合起点）、`refined.ply`、`hull_strict.ply`（纯视觉外壳）、`coarse_body.ply` / `refined_body.ply`、
+`accessory_<名>_local.ply`（局部坐标）与 `accessory_<名>_placed.ply`、`placement.json`（4×4 放置矩阵与锚点）、
+`model.glb`（带 `body` / 配饰节点名）、`viewer.html`（交互式 3D 查看器）、`comparison.png`（参考 / 粗模 / 细化 / 重叠误差图）、`turntable.png`、
+`loss_log.csv`（逐步损失分项）、`loss_curves.png`、`metrics.json`（版本、配置、各项检查、逐视图指标、假设与警告）。
+
+## 已知限制
+
+* 只有轮廓约束：所有给定视图都看不到的凹陷不会被重建；正 + 侧两方向的外壳会在斜角出现多余体积
+  （Notebook 用可关闭的截面先验缓解，并如实报告留出视图指标）。多给一张斜视图作为 `fit` 最有效。
+* 正交设定图用窄视场远距离透视相机求导（Mitsuba 的 projective sampling 只支持透视相机），偏差在 Notebook 第 3 节量化。
+* 随机种子固定；但 LLVM 后端多线程累加的浮点顺序不固定，重复运行的指标会在约 1e-3 量级内波动。
+* 第一版只输出静态网格和平涂色代理，不拟合贴图、描线、阴影或高光。

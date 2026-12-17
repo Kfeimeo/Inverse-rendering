@@ -1,0 +1,108 @@
+{
+  "_comment": "示例清单：把路径换成你自己的文件（相对本清单文件）。world 单位这里用归一化身高：脚底 y=0，头顶 y=1。JSON 不支持注释，以 _ 开头的键会被忽略。",
+  "units": "归一化身高：1 个世界单位 = 角色身高",
+  "world": { "bbox_min": [-0.6, -0.05, -0.35], "bbox_max": [0.6, 1.10, 0.35] },
+  "views": [
+    {
+      "_comment": "正面：相机在 +Z 看向 -Z。图像右侧是 +X（角色自己的左手）。图高 1024px 对应 1.2 个世界单位。",
+      "id": "front",
+      "image": "views/front.png",
+      "mask": "views/front_mask.png",
+      "projection": "orthographic",
+      "use": "fit",
+      "confidence": 1.0,
+      "camera": {
+        "width": 768, "height": 1024,
+        "azimuth_deg": 0, "elevation_deg": 0,
+        "target": [0.0, 0.5, 0.0], "up": [0, 1, 0],
+        "ortho_height": 1.2,
+        "center_offset_px": [0, 0]
+      },
+      "part_masks": { "bow": "views/front_part_bow.png" },
+      "keypoints": {
+        "foot_sole": [384, 938.7], "head_top": [384, 85.3],
+        "head_left": [477.9, 204.8], "head_right": [290.1, 204.8],
+        "shoulder_l": [477.9, 349.9], "shoulder_r": [290.1, 349.9],
+        "bow_anchor": [465.1, 110.9]
+      }
+    },
+    {
+      "_comment": "侧面：azimuth 90 = 相机在 +X（看到角色的左侧），图像右侧是 -Z（角色背后）。看右侧则填 -90。",
+      "id": "side_left",
+      "image": "views/side.png",
+      "mask": "views/side_mask.png",
+      "projection": "orthographic",
+      "use": "fit",
+      "camera": {
+        "width": 768, "height": 1024,
+        "azimuth_deg": 90, "elevation_deg": 0,
+        "target": [0.0, 0.5, 0.0],
+        "ortho_height": 1.2,
+        "center_offset_px": [12, -4]
+      },
+      "part_masks": { "bow": "views/side_part_bow.png" },
+      "keypoints": { "foot_sole": [396, 934.7], "head_top": [396, 81.3], "bow_anchor": [366.1, 106.9] }
+    },
+    {
+      "_comment": "背面：azimuth 180。没有单独的遮罩文件时可以只给透明 PNG，用它的 alpha。",
+      "id": "back",
+      "image": "views/back_transparent.png",
+      "projection": "orthographic",
+      "use": "fit",
+      "confidence": 0.8,
+      "camera": {
+        "width": 768, "height": 1024,
+        "azimuth_deg": 180, "elevation_deg": 0,
+        "target": [0.0, 0.5, 0.0],
+        "ortho_height": 1.2
+      },
+      "keypoints": { "foot_sole": [384, 938.7], "head_top": [384, 85.3] }
+    },
+    {
+      "_comment": "45° 斜视图，这里留作评估（holdout）；想让它参与重建就改成 fit。",
+      "id": "oblique45",
+      "image": "views/oblique45.png",
+      "mask": "views/oblique45_mask.png",
+      "projection": "orthographic",
+      "use": "holdout",
+      "camera": {
+        "width": 768, "height": 1024,
+        "azimuth_deg": 45, "elevation_deg": 0,
+        "target": [0.0, 0.5, 0.0],
+        "ortho_height": 1.2
+      }
+    },
+    {
+      "_comment": "俯视：elevation 90 时必须给 up。up=[0,0,-1] 表示图像上方是角色背后，图像右侧仍是 +X。透视图则写 projection=perspective 并给 distance 与 fov_y_deg。",
+      "id": "top",
+      "image": "views/top.png",
+      "mask": "views/top_mask.png",
+      "projection": "orthographic",
+      "use": "fit",
+      "confidence": 0.6,
+      "camera": {
+        "width": 768, "height": 768,
+        "azimuth_deg": 0, "elevation_deg": 90,
+        "target": [0.0, 0.5, 0.0], "up": [0, 0, -1],
+        "ortho_height": 0.9
+      }
+    }
+  ],
+  "accessories": [
+    {
+      "_comment": "独立配饰图用自己的相机和尺度。尺度优先级：real_width > width_rel_head(需要 head_left/head_right 关键点) > camera.ortho_height。anchor_px 是独立图里的佩戴锚点；anchor_keypoint 是它在角色视图 keypoints 里的名字。placement.local_axes 给出配饰局部 x/y/z 轴在世界里的大致方向；只有一张佩戴图时用 anchor_hint 定深度。",
+      "name": "bow",
+      "image": "accessories/bow.png",
+      "mask": "accessories/bow_mask.png",
+      "camera": { "ortho_height": 0.14 },
+      "width_rel_head": 0.82,
+      "thickness": 0.03,
+      "anchor_px": [256, 170],
+      "anchor_keypoint": "bow_anchor",
+      "placement": {
+        "local_axes": { "x": [1, 0, 0], "y": [0, 1, 0], "z": [0, 0, 1] },
+        "anchor_hint": [0.09, 0.97, 0.03]
+      }
+    }
+  ]
+}
