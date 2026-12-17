@@ -11,8 +11,7 @@
 | `synthetic_target.py` | 只负责生成合成参考图、遮罩、清单和独立评估用的真值 |
 | `examples/scene.example.json` | 用户数据的完整清单示例（正、侧、背、45°、俯视 + 一个配饰） |
 | `requirements.txt` | 实测通过的版本 |
-| `character_reconstruction.executed.ipynb` | 合成样例 quick 配置在 CPU 上的实测执行结果 |
-| `examples/viewer.sample.html` | 合成样例的交互式 3D 查看器，可直接用浏览器打开 |
+| `character_reconstruction.executed.ipynb`、`outputs/` | 本次实测的执行结果与产物 |
 
 ## 安装
 
@@ -63,7 +62,7 @@ CHARRECON_MODE=full jupyter nbconvert --to notebook --execute character_reconstr
 CHARRECON_DATA=user CHARRECON_MANIFEST=my_character/scene.json jupyter nbconvert --to notebook --execute character_reconstruction.ipynb --output my_character.executed.ipynb
 ```
 
-可用的环境变量：`CHARRECON_MODE`（quick / full）、`CHARRECON_DATA`（synthetic / images / user）、`CHARRECON_IMAGES`、`CHARRECON_MANIFEST`、
+可用的环境变量：`CHARRECON_MODE`（quick / full）、`CHARRECON_DATA`（synthetic / sheet / images / user）、`CHARRECON_SHEET`、`CHARRECON_SHEET_VIEWS`、`CHARRECON_IMAGES`、`CHARRECON_MANIFEST`、
 `CHARRECON_OUT`（产物目录）、`CHARRECON_SYNTH_PROJECTION`（合成清单用 orthographic 或 perspective）、
 `CHARRECON_DEVICE`（auto / cuda / llvm）、`CHARRECON_GPU_INDEX`、`CHARRECON_GPU_PRESET`（1 = 采样数 ×4）、`CHARRECON_BACKWARD_PER_VIEW`（auto / 1 / 0）。
 
@@ -101,6 +100,50 @@ CHARRECON_DEVICE=cuda CHARRECON_GPU_INDEX=0 CHARRECON_GPU_PRESET=1 CHARRECON_MOD
 | `device.launch_blocking` | CUDA 同步执行 | 仅排查报错 |
 
 视觉外壳、Marching Cubes、指标计算仍在 CPU 上（NumPy / SciPy，耗时很小），GPU 只加速 Mitsuba 的渲染与反传。
+
+## 一张设定表包含所有视角（`DATA="sheet"`）
+
+```python
+DATA = "sheet"
+SHEET = "my_character/sheet.png"
+SHEET_VIEWS = ["front", "side", "back"]          # 表上人物从左到右各是什么视角；不用的填 None
+# 带斜视图的例子： ["front", "side", "back", {"id": "oblique45", "azimuth_deg": 45, "use": "holdout"}]
+```
+
+```bash
+CHARRECON_DATA=sheet CHARRECON_SHEET=my_character/sheet.png jupyter nbconvert --to notebook --execute character_reconstruction.ipynb --output my_character.executed.ipynb
+```
+
+拆分用的是前景连通块分析：先得到前景（透明通道或纯色背景），直接做连通块标记，高度达到最高者 60% 的算人物视图；
+离人物很近的小块（悬浮的头饰、飘带）归给最近的人物，其余（标题文字、色标、头像特写、单独画的配饰）忽略。
+贴着人物的水印可以用 `SHEET_IGNORE_BOXES` 抹掉。手绘图建议设 `CHARRECON_TOL_PX=2`（外壳容差）。Notebook 会画出 `sheet_split.png` 供核对。之后的流程与下面的图片模式相同，限制也相同。
+额外要求：人物之间不能接触；互相接触或重叠时会连成一块（会有警告），请改用 `charrecon.split_sheet()` 手工给框。
+哪个人物是正面、侧面、背面无法自动判断，需要你在 `SHEET_VIEWS` 里写明；`side` 表示看到角色左侧（人物面朝画面左边），面朝右边用 `side_right`。
+
+实测：把合成样例的四个视图排在一张米色背景的图上，加上标题文字、色标和一个头像大小的圆，四个人物被正确拆出，quick 配置下拟合视图 IoU 0.879 → 0.967，留出 45° 视图 0.858 → 0.864。另外用一张真实的两行十人物手绘设定表试过：十个人物全部正确分开，取其中背、正、侧三个视图重建，拟合视图 IoU 0.909 → 0.964（没有留出视图，无法评估未观测角度）。
+
+## 分层外壳（身体 / 长发 / 飘带分开）
+
+只有正 + 侧两个视图时，外壳是"正面轮廓 × 侧面轮廓"：正面有 N 根竖条（腿、马尾、飘带）、侧面有 M 根，就会留下 N×M 根，多数并不存在。
+解决办法是给每个结构标一个区域，每层只和自己的区域求外壳，再取并集。区域是**人工标注**（多边形），不是自动分割；
+各层可以重叠，表示"这个结构可能在这里，包括被挡住的部分"。
+
+```python
+LAYERS = {                       # 或者 CHARRECON_LAYERS=标注.json
+  "front": {"body": {"include": "all", "exclude": [[[20, 150], [60, 150], [60, 250], [20, 250]]]},
+            "hair": {"include": [[[20, 80], [70, 80], [70, 250], [20, 250]]]}},
+  "side":  {"body": {"include": "all", "exclude": [[[90, 90], [150, 90], [150, 250], [90, 250]]]},
+            "hair": {"include": [[[90, 90], [150, 90], [150, 250], [90, 250]]]}},
+}
+```
+
+多边形坐标是该视图图片的像素（sheet 模式下是 `input_sheet/view_k.png`）。Notebook 会画出 `layers_overview.png` 供核对，
+并报告分层后外壳对轮廓的覆盖率（标注漏了区域时会下降并给出警告）。拟合仍然对整体轮廓进行；结束后把细化网格按最近的分层体素切开，
+导出 `model_layers.glb`（每层一个命名节点）和 `layer_<名字>.ply`，查看器多一个"细化模型（分层）"标签。切口处是开口的，各层不是独立的封闭实体。
+手写清单时，在视图里加 `"layers": {"层名": "区域遮罩.png"}` 即可。
+
+实测：两根竖条的合成例子，不分层得到 4 根柱子，分层后 2 根。一张真实设定表（正 + 侧，身体 / 双马尾 / 飘带三层）：
+外壳体素比不分层少 30%，拟合视图 IoU 0.855 → 0.948；没有留出视图，未观测角度只做了目视检查。
 
 ## 只给图片就运行（`DATA="images"`）
 

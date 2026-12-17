@@ -2015,7 +2015,13 @@ def manifest_from_images(images: dict, out_dir, canvas_h: int = 320, margin: flo
         if touch:
             minfo["warning_crop"] = "遮罩贴到图像边界：角色可能被裁切，身高归一化会不准"
         k = body_px / (y1 - y0)
-        recs.append({"id": vid, "az": az, "use": spec.get("use", "fit"), "conf": float(spec.get("confidence", 1.0)),
+        lay = {}
+        for lname, lp in (spec.get("layers") or {}).items():
+            lm = _load_gray(Path(lp))
+            if lm.shape != rgba.shape[:2]:
+                raise ValueError(f"视图 {vid}: 分层遮罩 {lname} 尺寸 {lm.shape} 与图片 {rgba.shape[:2]} 不一致")
+            lay[lname] = lm
+        recs.append({"id": vid, "az": az, "use": spec.get("use", "fit"), "conf": float(spec.get("confidence", 1.0)), "lay": lay,
                      "rgba": rgba, "m": m, "box": (x0, y0, x1, y1), "k": k, "minfo": minfo,
                      "w_px": (x1 - x0) * k, "src": str(p)})
     W = int(np.ceil(max(r["w_px"] for r in recs) * 1.35 / 2) * 2 + 2 * round(canvas_h * margin))
@@ -2034,7 +2040,13 @@ def manifest_from_images(images: dict, out_dir, canvas_h: int = 320, margin: flo
         im[..., 3] = mm
         Image.fromarray(im, "RGBA").save(out_dir / "views" / f"{r['id']}.png")
         Image.fromarray(mm, "L").save(out_dir / "views" / f"{r['id']}_mask.png")
+        lay_rel = {}
+        for lname, lm in r["lay"].items():
+            lt = np.asarray(Image.fromarray(lm).transform((W, H), Image.AFFINE, coef, resample=Image.BILINEAR), np.uint8)
+            Image.fromarray(((lt > 127) * 255).astype(np.uint8), "L").save(out_dir / "views" / f"{r['id']}_layer_{lname}.png")
+            lay_rel[lname] = f"views/{r['id']}_layer_{lname}.png"
         views.append({"id": r["id"], "image": f"views/{r['id']}.png", "mask": f"views/{r['id']}_mask.png",
+                      **({"layers": lay_rel} if lay_rel else {}),
                       "projection": "orthographic", "use": r["use"], "confidence": r["conf"],
                       "camera": {"azimuth_deg": r["az"], "elevation_deg": 0.0, "target": [0.0, 0.5, 0.0],
                                  "up": [0, 1, 0], "ortho_height": H / body_px, "center_offset_px": [0.0, 0.0]},
@@ -2188,3 +2200,239 @@ def viewer_iframe_html(parts, height=520) -> str:
     import html as _html
     return (f'<iframe srcdoc="{_html.escape(_scene_html(parts))}" width="100%" height="{int(height)}" '
             f'style="border:1px solid #ccc;border-radius:6px" title="3D viewer"></iframe>')
+
+
+# --------------------------------------------------------------------------------------
+# 14. 一张设定表自动拆成多个视图
+# --------------------------------------------------------------------------------------
+
+def split_sheet_auto(sheet_path, out_dir, bg_tol: int = 18, min_height_frac: float = 0.6,
+                     attach_gap_frac: float = 0.05, pad: int = 8, mask_path=None, ignore_boxes=()):
+    """把"一张图里画了所有视角"的设定表自动拆成每个视角一张透明 PNG。
+
+    做法是前景连通块分析（比边缘检测稳：边缘检测给的是线条，还得再闭合成区域）：
+      1) auto_mask() 得到前景（透明通道，或与边界连通的纯色背景）；ignore_boxes 里的矩形先抹掉（水印等）；
+      2) 对前景直接做连通块标记（不膨胀，所以靠得很近但没接触的人物不会被并在一起）；
+      3) 高度 >= min_height_frac × 最高连通块 的算"人物视图"；
+      4) 其余小块若离某个人物不超过 attach_gap_frac × 人物高度，就归给最近的人物（悬浮的头饰、飘带）；
+         更远的（文字、色标、头像特写、单独画的配饰）忽略并报告；
+      5) 按行、再按从左到右排序，每个人物单独存成 RGBA（alpha 只保留属于它的像素）。
+    返回 (views, ignored, info)：views = [{"index", "path", "box": (x0,y0,x1,y1), "area_px"}, ...]。
+    人物互相接触 / 重叠时会连成一块（会给出警告），这种情况请改用 split_sheet() 手工给框。
+    """
+    sheet_path, out_dir = Path(sheet_path), Path(out_dir)
+    if not sheet_path.exists():
+        raise FileNotFoundError(f"找不到设定表: {sheet_path}")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rgba = np.asarray(Image.open(sheet_path).convert("RGBA"), np.uint8)
+    if mask_path:
+        m = _load_gray(Path(mask_path)).astype(np.float32) / 255.0
+        minfo = {"method": "explicit"}
+    else:
+        m, minfo = auto_mask(rgba, bg_tol, min_component_frac=0.0)
+    m = m.copy()
+    for (x0, y0, x1, y1) in ignore_boxes:
+        m[int(y0):int(y1), int(x0):int(x1)] = 0
+    hard = m > 0.5
+    if not hard.any():
+        raise ValueError(f"设定表的前景为空（{minfo}）。请提供透明 PNG 或手工遮罩。")
+    H, W = hard.shape
+    lab, n = ndi.label(hard, structure=np.ones((3, 3)))
+    objs = ndi.find_objects(lab)
+    areas = ndi.sum(hard, lab, range(1, n + 1))
+    heights = np.array([o[0].stop - o[0].start for o in objs])
+    hmax = int(heights.max())
+    fig_ids = [i + 1 for i in range(n) if heights[i] >= min_height_frac * hmax]
+    # 小块归属：到最近人物的距离
+    fig_lab = np.where(np.isin(lab, fig_ids), lab, 0)
+    dist, (iy, ix) = ndi.distance_transform_edt(fig_lab == 0, return_indices=True)
+    nearest = fig_lab[iy, ix]
+    gap = attach_gap_frac * hmax
+    owner = fig_lab.copy()
+    ignored, attached = [], 0
+    for i in range(n):
+        if (i + 1) in fig_ids or areas[i] < 12:
+            continue
+        sl = objs[i]
+        sel = lab[sl] == i + 1
+        d = dist[sl][sel]
+        k = int(np.argmin(d))
+        if d[k] <= gap:
+            owner[sl][sel] = nearest[sl][sel][k]
+            attached += 1
+        else:
+            ignored.append({"box": (int(sl[1].start), int(sl[0].start), int(sl[1].stop), int(sl[0].stop)),
+                            "area_px": int(areas[i])})
+    comps = []
+    for fid in fig_ids:
+        ys, xs = np.nonzero(owner == fid)
+        comps.append({"label": fid, "box": (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1),
+                      "area_px": int(len(ys)), "core_h": int(heights[fid - 1])})
+    # 按行分组（竖直中心相差小于半个人物高算同一行），行内从左到右
+    comps.sort(key=lambda c: (c["box"][1] + c["box"][3]) / 2)
+    rows = []
+    for c in comps:
+        cy = (c["box"][1] + c["box"][3]) / 2
+        if rows and abs(cy - rows[-1]["cy"]) < 0.5 * hmax:
+            rows[-1]["items"].append(c)
+        else:
+            rows.append({"cy": cy, "items": [c]})
+    ordered = [c for r in rows for c in sorted(r["items"], key=lambda c: c["box"][0])]
+    warnings = []
+    if "warning" in minfo:
+        warnings.append(minfo["warning"])
+    widths = np.array([c["box"][2] - c["box"][0] for c in ordered], float)
+    for k, c in enumerate(ordered):
+        if len(ordered) > 1 and widths[k] > 2.2 * np.median(widths):
+            warnings.append(f"第 {k} 块宽度是中位数的 {widths[k] / np.median(widths):.1f} 倍：可能是两个视图连在了一起，"
+                            f"请改用 split_sheet() 手工给框")
+    views = []
+    for k, c in enumerate(ordered):
+        x0, y0, x1, y1 = c["box"]
+        crop = rgba[y0:y1, x0:x1].copy()
+        own = owner[y0:y1, x0:x1] == c["label"]
+        crop[..., 3] = (np.clip(m[y0:y1, x0:x1], 0, 1) * 255 * own).astype(np.uint8)
+        canvas = np.zeros((y1 - y0 + 2 * pad, x1 - x0 + 2 * pad, 4), np.uint8)
+        canvas[pad:-pad, pad:-pad] = crop
+        p = out_dir / f"view_{k}.png"
+        Image.fromarray(canvas, "RGBA").save(p)
+        views.append({"index": k, "path": str(p), "box": c["box"], "area_px": c["area_px"]})
+    info = {"sheet": str(sheet_path), "size": [W, H], "mask": minfo, "rows": len(rows),
+            "figures": len(views), "ignored_components": len(ignored), "attached_small_components": attached,
+            "attach_gap_px": round(float(gap), 1), "warnings": warnings}
+    return views, ignored, info
+
+
+# --------------------------------------------------------------------------------------
+# 15. 分层外壳：把互相遮挡/并排的结构（身体、长发、飘带……）分别求交，消除两视图外壳的"幽灵柱"
+# --------------------------------------------------------------------------------------
+# 只有正 + 侧两个视图时，外壳是"正面轮廓 × 侧面轮廓"。正面有 N 根竖条、侧面有 M 根竖条，就会留下 N×M 根，
+# 其中多数并不存在。给每个结构单独的区域遮罩（可以互相重叠，表示"该结构可能在这里，包括被挡住的部分"），
+# 每层只和自己的区域求交，再取并集，就不会出现"正面的腿 × 侧面的马尾"这种组合。区域是人工标注，不是观测。
+
+def _polys_to_mask(polys, size):
+    from PIL import ImageDraw
+    im = Image.new("L", size, 0)
+    d = ImageDraw.Draw(im)
+    for p in polys:
+        if len(p) < 3:
+            raise ValueError("分层多边形至少需要 3 个点")
+        d.polygon([(float(x), float(y)) for x, y in p], fill=255)
+    return np.asarray(im, np.uint8) > 0
+
+
+def rasterize_layers(spec: dict, images: dict, out_dir) -> dict:
+    """把多边形标注变成每个视图、每层一张区域遮罩，并写回 images 规格（供 manifest_from_images 使用）。
+
+    spec = {视图名: {层名: {"include": "all" 或 [多边形, ...], "exclude": [多边形, ...]}}}
+    多边形 = [[x, y], ...]，坐标是**该视图图片**的像素。区域 = include − exclude；各层区域可以重叠。
+    没有出现在 spec 里的视图不约束任何层（等于该层在那个视图用整张轮廓）。返回新的 images 字典。"""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = {}
+    unknown = set(spec) - set(images)
+    if unknown:
+        raise ValueError(f"分层标注里的视图 {sorted(unknown)} 不在输入图片 {sorted(images)} 中")
+    for vid, s in images.items():
+        s = {"path": s} if isinstance(s, (str, Path)) else dict(s)
+        if vid in spec:
+            size = Image.open(s["path"]).size
+            lay = {}
+            for name, d in spec[vid].items():
+                inc = d.get("include", "all")
+                m = np.ones(size[::-1], bool) if inc == "all" else _polys_to_mask(inc, size)
+                if d.get("exclude"):
+                    m &= ~_polys_to_mask(d["exclude"], size)
+                p = out_dir / f"{vid}_layer_{name}.png"
+                Image.fromarray((m * 255).astype(np.uint8), "L").save(p)
+                lay[name] = str(p)
+            s["layers"] = lay
+        out[vid] = s
+    return out
+
+
+def load_layer_masks(manifest_path, views) -> dict:
+    """读取清单里每个视图的 "layers": {层名: 区域遮罩路径}。返回 {层名: {视图 id: bool 数组}}（已与轮廓求交）。"""
+    manifest_path = Path(manifest_path)
+    raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+    by_id = {v.id: v for v in views}
+    layers = {}
+    for rv in raw["views"]:
+        if rv["id"] not in by_id:
+            continue
+        v = by_id[rv["id"]]
+        for name, rel in (rv.get("layers") or {}).items():
+            m = _load_gray(manifest_path.parent / rel) > 127
+            if m.shape != v.mask.shape:
+                raise ValueError(f"视图 {v.id} 的分层遮罩 {name} 尺寸 {m.shape} 与轮廓 {v.mask.shape} 不一致")
+            layers.setdefault(name, {})[v.id] = m & v.hard_mask
+    return layers
+
+
+def layered_hull(views, layers: dict, grid: Grid, base_occ, tol_px=0.0, chunk=200_000):
+    """每层单独求交：体素要在每个视图里都落进该层的区域（没有标注该层的视图用整张轮廓）。
+    返回 ({层名: occ}, 统计)。并集一定是 base_occ（整体外壳）的子集。"""
+    idx_all = np.flatnonzero(base_occ.ravel())
+    occs, st = {}, {"layers": {}, "base_voxels": int(len(idx_all))}
+    for name, per in layers.items():
+        tests = []
+        for v in views:
+            m = per.get(v.id, v.hard_mask)
+            tests.append(ndi.distance_transform_edt(~m) <= tol_px if tol_px > 0 else m)
+        keep = np.ones(len(idx_all), bool)
+        for s in range(0, len(idx_all), chunk):
+            sl = slice(s, s + chunk)
+            P = grid.centers(idx_all[sl])
+            for v, t in zip(views, tests):
+                uv, z = v.camera.project(P)
+                ins, _ = sample_nearest(t, uv, False)
+                keep[sl] &= ins & (z > 0)
+        o = np.zeros(base_occ.size, bool)
+        o[idx_all[keep]] = True
+        occs[name] = o.reshape(base_occ.shape)
+        st["layers"][name] = {"voxels": int(keep.sum()), "annotated_views": [v.id for v in views if v.id in per]}
+    union = np.zeros_like(base_occ)
+    for o in occs.values():
+        union |= o
+    st["union_voxels"] = int(union.sum())
+    st["removed_vs_plain_hull"] = int(len(idx_all) - union.sum())
+    # 每个视图里，分层后的并集还能盖住多少轮廓像素（标注画错会在这里露出缺口）
+    def coverage(o):
+        P = grid.centers(np.flatnonzero(o.ravel()))
+        cov = {}
+        for v in views:
+            H, W = v.mask.shape
+            uv, _ = v.camera.project(P)
+            proj = np.zeros((H, W), bool)
+            ix, iy = np.floor(uv[:, 0]).astype(int), np.floor(uv[:, 1]).astype(int)
+            ok = (ix >= 0) & (ix < W) & (iy >= 0) & (iy < H)
+            proj[iy[ok], ix[ok]] = True
+            proj = ndi.binary_dilation(proj, iterations=max(1, int(np.ceil(grid.voxel * v.camera.ppu / 2))))
+            cov[v.id] = round(float((proj & v.hard_mask).sum() / max(1, v.hard_mask.sum())), 4)
+        return cov
+    st["silhouette_coverage"] = coverage(union)
+    st["silhouette_coverage_plain_hull"] = coverage(base_occ)
+    return occs, st
+
+
+def split_mesh_by_layers(V, F, layer_occs: dict, grid: Grid):
+    """把一张网格按"最近的分层体素"切成几块（重叠处排在前面的层优先）。返回 [(层名, V, F), ...]。
+    切口处是开口的：这只是给各层单独命名/隐藏用，不是各自封闭的实体。"""
+    names = list(layer_occs)
+    label = np.zeros(next(iter(layer_occs.values())).shape, np.int32)
+    for k in range(len(names) - 1, -1, -1):
+        label[layer_occs[names[k]]] = k + 1
+    _, ind = ndi.distance_transform_edt(label == 0, return_indices=True)
+    ijk = np.floor((np.asarray(V) - grid.bbox_min) / grid.voxel).astype(int)
+    ijk = np.clip(ijk, 0, np.array(label.shape) - 1)
+    near = ind[:, ijk[:, 0], ijk[:, 1], ijk[:, 2]]
+    vl = label[near[0], near[1], near[2]]
+    fl = np.sort(vl[F], axis=1)[:, 1]                  # 三个顶点标签的中位数 = 多数票
+    out = []
+    for k, name in enumerate(names, 1):
+        f = F[fl == k]
+        if len(f) == 0:
+            continue
+        used, inv = np.unique(f, return_inverse=True)
+        out.append((name, np.asarray(V)[used], inv.reshape(f.shape)))
+    return out
