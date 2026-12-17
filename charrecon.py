@@ -2105,7 +2105,12 @@ def _scene_html(parts) -> str:
     from trimesh.viewer.notebook import scene_to_html
     sc = trimesh.Scene()
     ai = 0
-    for name, V, F in parts:
+    for name, V, F, *rest in parts:
+        if rest:                                     # 第 4 项 = 顶点颜色
+            sc.add_geometry(trimesh.Trimesh(np.asarray(V, float), np.asarray(F, np.int64),
+                                            vertex_colors=np.asarray(rest[0], np.uint8), process=False),
+                            node_name=name, geom_name=name)
+            continue
         if name == "body":
             col = VIEWER_COLORS["body"]
         elif name in ("hull", "coarse", "mesh"):
@@ -2116,7 +2121,14 @@ def _scene_html(parts) -> str:
         m = trimesh.Trimesh(np.asarray(V, float), np.asarray(F, np.int64), process=False)
         m.visual.face_colors = np.tile(np.array(col, np.uint8), (len(m.faces), 1))
         sc.add_geometry(m, node_name=name, geom_name=name)
-    return scene_to_html(sc)
+    page = scene_to_html(sc)
+    if any(len(p) > 3 for p in parts):
+        # 带顶点色的模型用不受光照影响的材质显示，否则白色会被灯光压成灰色
+        hook = "scene.add(gltf.scene)"
+        if hook in page:
+            page = page.replace(hook, "gltf.scene.traverse(function(o){if(o.isMesh&&o.geometry.attributes.color){"
+                                      "o.material=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});}});" + hook, 1)
+    return page
 
 
 def export_viewer(path, models: dict, title="3D model viewer", info: dict | None = None) -> str:
@@ -2436,3 +2448,82 @@ def split_mesh_by_layers(V, F, layer_occs: dict, grid: Grid):
         used, inv = np.unique(f, return_inverse=True)
         out.append((name, np.asarray(V)[used], inv.reshape(f.shape)))
     return out
+
+
+# --------------------------------------------------------------------------------------
+# 16. 颜色：把参考图投影到网格顶点（投影贴色，不是可微渲染拟合）
+# --------------------------------------------------------------------------------------
+
+def project_vertex_colors(V, F, views, subdivide: int = 1, power: float = 3.0, edge_erode_px: int = 2):
+    """给网格每个顶点一个颜色：从各参考图里取该顶点投影处的像素，按"法线朝向相机的程度"加权混合，
+    被挡住的视图不参与（用网格自身的深度图判断）。没有任何视图正对着看到的顶点（例如只有正 + 侧时的背面）
+    退回到"最正对的那个视图"，等于把那张图的颜色穿透过去——这是填充，不是观测。
+
+    subdivide：先把网格细分几次再取色（顶点色的分辨率取决于顶点密度）。
+    返回 (V, F, 颜色 uint8[n,4], 统计)。只应传入 fit 视图。"""
+    import trimesh
+    V, F = np.asarray(V, float), np.asarray(F, np.int64)
+    for _ in range(int(subdivide)):
+        V, F = trimesh.remesh.subdivide(V, F)
+    m = trimesh.Trimesh(V, F, process=False)
+    N = np.asarray(m.vertex_normals, float)
+    n = len(V)
+    acc, wsum = np.zeros((n, 3)), np.zeros(n)
+    best_w, best_c = np.full(n, -1.0), np.zeros((n, 3))
+    edge = np.linalg.norm(V[m.edges_unique[:, 0]] - V[m.edges_unique[:, 1]], axis=1).mean()
+    samples = np.concatenate([V, V[F].mean(1), (V[F[:, [0, 1, 2]]] + V[F[:, [1, 2, 0]]]).reshape(-1, 3) / 2])
+    diag = float(np.linalg.norm(V.max(0) - V.min(0)))
+    used = []
+    for v in views:
+        if v.image is None or v.image.shape[:2] != v.mask.shape:
+            continue
+        H, W = v.mask.shape
+        # 相机前向 = 深度对位置的梯度（数值求，正交/透视通用；透视时是光轴方向的近似）
+        p0 = V.mean(0)
+        z0 = v.camera.project(p0[None])[1][0]
+        fwd = np.array([v.camera.project((p0 + e)[None])[1][0] - z0 for e in np.eye(3)])
+        fwd /= np.linalg.norm(fwd) + 1e-12
+        facing = -(N @ fwd)
+        # 参考图：去掉抗锯齿边缘（混了背景色），背景处填最近的前景色，再按顶点间距略微模糊以免走样
+        fg = ndi.binary_erosion(v.hard_mask, iterations=edge_erode_px) if edge_erode_px > 0 else v.hard_mask
+        if not fg.any():
+            fg = v.hard_mask
+        _, ind = ndi.distance_transform_edt(~fg, return_indices=True)
+        rgb = v.image[..., :3].astype(np.float32)[ind[0], ind[1]]
+        sig = max(0.0, 0.35 * edge * v.camera.ppu)
+        if sig > 0.3:
+            rgb = np.stack([ndi.gaussian_filter(rgb[..., c], sig) for c in range(3)], -1)
+        # 深度图：顶点 + 面心 + 边中点 的最小深度
+        uvs, zs = v.camera.project(samples)
+        zb = np.full((H, W), np.inf)
+        ix = np.floor(uvs[:, 0]).astype(int); iy = np.floor(uvs[:, 1]).astype(int)
+        ok = (ix >= 0) & (ix < W) & (iy >= 0) & (iy < H)
+        np.minimum.at(zb, (iy[ok], ix[ok]), zs[ok])
+        k = int(np.ceil(0.5 * edge * v.camera.ppu)) * 2 + 3
+        zb = ndi.minimum_filter(zb, size=k, mode="nearest")
+        uv, z = v.camera.project(V)
+        jx = np.clip(np.floor(uv[:, 0]).astype(int), 0, W - 1); jy = np.clip(np.floor(uv[:, 1]).astype(int), 0, H - 1)
+        inside = (uv[:, 0] >= 0) & (uv[:, 0] < W) & (uv[:, 1] >= 0) & (uv[:, 1] < H)
+        vis = inside & (z <= zb[jy, jx] + 0.02 * diag)
+        col = rgb[jy, jx]
+        w = np.where(vis, np.clip(facing, 0, 1) ** power, 0.0)
+        acc += w[:, None] * col; wsum += w
+        fb = np.where(inside, np.abs(facing), -1.0)
+        upd = fb > best_w
+        best_w[upd] = fb[upd]; best_c[upd] = col[upd]
+        used.append(v.id)
+    if not used:
+        raise ValueError("没有可用于取色的视图（需要与遮罩同尺寸的参考图）")
+    seen = wsum > 0.05
+    out = np.where(seen[:, None], acc / np.maximum(wsum, 1e-9)[:, None], best_c)
+    C = np.concatenate([np.clip(out, 0, 255), np.full((n, 1), 255.0)], 1).astype(np.uint8)
+    st = {"views": used, "vertices": int(n), "faces": int(len(F)), "subdivide": int(subdivide),
+          "observed_fraction": round(float(seen.mean()), 4), "filled_fraction": round(float(1 - seen.mean()), 4)}
+    return V, F, C, st
+
+
+def save_colored(path, V, F, C):
+    """带顶点色的 PLY / GLB（按扩展名）。"""
+    import trimesh
+    m = trimesh.Trimesh(np.asarray(V, float), np.asarray(F, np.int64), vertex_colors=np.asarray(C, np.uint8), process=False)
+    m.export(str(path))
