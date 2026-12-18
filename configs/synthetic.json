@@ -1,0 +1,9 @@
+{
+  "_comment": "自带的合成样例：不需要任何外部文件。所有可用项及默认值见 charrecon_pipeline.DEFAULT_RUN_CONFIG。",
+  "mode": "quick",
+  "data": "synthetic",
+  "synthetic_projection": "orthographic",
+  "color": {"enabled": true, "fill": "diffuse", "subdivide": 1},
+  "device": {"prefer": "auto", "gpu_index": null, "gpu_preset": false, "backward_per_view": "auto"},
+  "overrides": {}
+}

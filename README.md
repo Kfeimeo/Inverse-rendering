@@ -56,7 +56,7 @@ jupyter nbconvert --to notebook --execute character_reconstruction.ipynb --outpu
 CHARRECON_MODE=full jupyter nbconvert --to notebook --execute character_reconstruction.ipynb --output character_reconstruction.full.executed.ipynb --ExecutePreprocessor.timeout=3600
 ```
 
-用自己的数据：改 Notebook 第 0 节的 `DATA = "user"` 和 `USER_MANIFEST`，或者
+用自己的数据：在配置文件里写 `"data": "user"` 和 `"manifest": "..."`（见下一节），或者
 
 ```bash
 CHARRECON_DATA=user CHARRECON_MANIFEST=my_character/scene.json jupyter nbconvert --to notebook --execute character_reconstruction.ipynb --output my_character.executed.ipynb
@@ -65,6 +65,42 @@ CHARRECON_DATA=user CHARRECON_MANIFEST=my_character/scene.json jupyter nbconvert
 可用的环境变量：`CHARRECON_MODE`（quick / full）、`CHARRECON_DATA`（synthetic / sheet / images / user）、`CHARRECON_SHEET`、`CHARRECON_SHEET_VIEWS`、`CHARRECON_IMAGES`、`CHARRECON_MANIFEST`、
 `CHARRECON_OUT`（产物目录）、`CHARRECON_SYNTH_PROJECTION`（合成清单用 orthographic 或 perspective）、
 `CHARRECON_DEVICE`（auto / cuda / llvm）、`CHARRECON_GPU_INDEX`、`CHARRECON_GPU_PRESET`（1 = 采样数 ×4）、`CHARRECON_BACKWARD_PER_VIEW`（auto / 1 / 0）。
+
+## 结构与配置文件
+
+| 文件 | 内容 | 什么时候改 |
+|---|---|---|
+| `configs/*.json` | 一次运行的全部参数 | 换数据、调参 |
+| `character_reconstruction.ipynb` | 只有逐步调用和说明文字，不含参数和算法 | 基本不用改 |
+| `charrecon_pipeline.py` | 每一步做什么（读输入、外壳、拟合、导出、评估、断言） | 代码更新时 |
+| `charrecon.py` | 算法库（相机、外壳、网格、Mitsuba 拟合、上色、查看器） | 代码更新时 |
+
+Notebook 第一格里的 `CONFIG` 指向配置文件（或设环境变量 `CHARRECON_CONFIG`），默认 `configs/synthetic.json`。
+不开 Notebook 也可以运行，产物相同：
+
+```bash
+python charrecon_pipeline.py configs/sheet.example.json
+```
+
+配置文件是 JSON：以 `_` 开头的键当作注释；没写的项用默认值（`charrecon_pipeline.DEFAULT_RUN_CONFIG`）；键名写错会直接报错并列出可用的名字。
+路径相对于运行时的当前目录。`CHARRECON_*` 环境变量仍然有效，优先级高于配置文件。
+
+| 配置项 | 含义 | 本文其他小节里的旧写法 |
+|---|---|---|
+| `mode` | `quick` / `full` | `MODE` |
+| `data` | `synthetic` / `sheet` / `images` / `user` | `DATA` |
+| `out_dir` | 输出目录，`null` = `outputs/<data>_<mode>` | `OUT_DIR` |
+| `sheet.path`、`sheet.views`、`sheet.ignore_boxes` | 设定表、每个人物的视角、要抹掉的矩形 | `SHEET`、`SHEET_VIEWS`、`SHEET_IGNORE_BOXES` |
+| `images` | 视图名 → 图片 | `IMAGES` |
+| `layers` | 分层标注：JSON 路径或直接写字典，`null` = 不分层 | `LAYERS` |
+| `color.enabled`、`color.fill`、`color.subdivide` | 上色开关、填充方式、取色前细分次数 | `COLORIZE`、`COLOR_FILL`、`COLOR_SUBDIVIDE` |
+| `image_canvas_h`、`bg_tolerance` | 图片统一缩放到的图高、抠背景容差 | `IMAGE_CANVAS_H`、`BG_TOLERANCE` |
+| `manifest` | `data = user` 时的清单路径 | `USER_MANIFEST` |
+| `device.prefer`、`gpu_index`、`gpu_preset`、`backward_per_view` | 计算设备 | `DEVICE` 等 |
+| `overrides` | 覆盖算法参数里的任意项，如 `{"hull": {"voxel_size": 0.0125, "tolerance_px": 2}}` | `cfg[...] = ...` |
+
+下面各小节的 Python 片段沿用旧的变量名写法，对应关系见上表；JSON 里 `None` 写成 `null`，`True` 写成 `true`。
+`configs/sheet.example.json` 是一份完整的设定表配置（分层 + 取色视图），可以直接复制修改。
 
 ## GPU
 
@@ -122,12 +158,6 @@ CHARRECON_DATA=sheet CHARRECON_SHEET=my_character/sheet.png jupyter nbconvert --
 
 实测：把合成样例的四个视图排在一张米色背景的图上，加上标题文字、色标和一个头像大小的圆，四个人物被正确拆出，quick 配置下拟合视图 IoU 0.879 → 0.967，留出 45° 视图 0.858 → 0.864。另外用一张真实的两行十人物手绘设定表试过：十个人物全部正确分开，取其中背、正、侧三个视图重建，拟合视图 IoU 0.909 → 0.964（没有留出视图，无法评估未观测角度）。
 
-### 预先填好参数的版本
-
-`character_reconstruction_sheet.ipynb` 是同一个 Notebook，只是第 0 节换成了针对一张两行十人物设定表的参数（无披风的正面 + 侧面用于形状，
-两张背面图只取颜色，四层分层）。它不带输出，设定图和分层标注也不在仓库里：把它们放到 `my_character/sheet.png` 和 `my_character/layers.json` 后 Run All。
-`my_character/` 已加入 `.gitignore`。
-
 ## 分层外壳（身体 / 长发 / 飘带分开）
 
 只有正 + 侧两个视图时，外壳是"正面轮廓 × 侧面轮廓"：正面有 N 根竖条（腿、马尾、飘带）、侧面有 M 根，就会留下 N×M 根，多数并不存在。
@@ -182,7 +212,7 @@ SHEET_VIEWS = [None, {"id": "back_body", "azimuth_deg": 180, "use": "color", "al
 
 ## 只给图片就运行（`DATA="images"`）
 
-不想写清单时，把每个视图的图片路径填进 Notebook 第 0 节的 `IMAGES`，并把 `DATA` 改成 `"images"`：
+不想写清单时，把每个视图的图片路径填进配置文件的 `images`，并把 `data` 改成 `"images"`：
 
 ```python
 DATA = "images"
