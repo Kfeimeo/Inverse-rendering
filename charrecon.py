@@ -2022,8 +2022,20 @@ def manifest_from_images(images: dict, out_dir, canvas_h: int = 320, margin: flo
                 raise ValueError(f"视图 {vid}: 分层遮罩 {lname} 尺寸 {lm.shape} 与图片 {rgba.shape[:2]} 不一致")
             lay[lname] = lm
         recs.append({"id": vid, "az": az, "use": spec.get("use", "fit"), "conf": float(spec.get("confidence", 1.0)), "lay": lay,
+                     "align": spec.get("align_to"), "rows": spec.get("color_rows"),
                      "rgba": rgba, "m": m, "box": (x0, y0, x1, y1), "k": k, "minfo": minfo,
                      "w_px": (x1 - x0) * k, "src": str(p)})
+    by_id = {r["id"]: r for r in recs}
+    for r in recs:
+        if r["use"] not in ("fit", "holdout", "color"):
+            raise ValueError(f"视图 {r['id']}: use 必须是 fit / holdout / color")
+        if r["align"]:                                   # 局部图（例如没画头的服装图）：沿用参照视图的缩放，脚底对齐
+            if r["align"] not in by_id or by_id[r["align"]]["align"]:
+                raise ValueError(f"视图 {r['id']}: align_to={r['align']!r} 不是一个普通视图")
+            if r["use"] != "color":
+                raise ValueError(f"视图 {r['id']}: align_to 只用于 use='color' 的取色视图")
+            r["k"] = by_id[r["align"]]["k"]
+            r["w_px"] = (r["box"][2] - r["box"][0]) * r["k"]
     W = int(np.ceil(max(r["w_px"] for r in recs) * 1.35 / 2) * 2 + 2 * round(canvas_h * margin))
     H = int(canvas_h)
     views = []
@@ -2033,6 +2045,12 @@ def manifest_from_images(images: dict, out_dir, canvas_h: int = 320, margin: flo
         # 输出像素 (x,y) 取自输入 ((x - tx)/k, (y - ty)/k)：把包围盒中心放到画布中心
         tx = W / 2 - k * (x0 + x1) / 2
         ty = H / 2 - k * (y0 + y1) / 2
+        if r["align"]:
+            rb = by_id[r["align"]]["box"]
+            ty = H / 2 + k * (rb[3] - rb[1]) / 2 - k * y1
+        if r["rows"]:                                    # 只取这几行的颜色（例如只要头部）
+            m2 = np.zeros_like(r["m"]); a, b = int(r["rows"][0]), int(r["rows"][1])
+            m2[a:b] = r["m"][a:b]; r["m"] = m2
         coef = (1 / k, 0, -tx / k, 0, 1 / k, -ty / k)
         mm = np.asarray(Image.fromarray((np.clip(r["m"], 0, 1) * 255).astype(np.uint8)).transform(
             (W, H), Image.AFFINE, coef, resample=Image.BILINEAR), np.uint8)
@@ -2054,6 +2072,7 @@ def manifest_from_images(images: dict, out_dir, canvas_h: int = 320, margin: flo
     # 世界包围盒：x 来自正/背视图的宽度，z 来自侧视图的宽度
     def is_axis(az, a):
         return abs(((az - a + 180) % 360) - 180) < 1.0
+    color_ids = {r["id"] for r in recs if r["use"] == "color"}
     fx = [r["w_px"] for r in recs if r["use"] == "fit" and (is_axis(r["az"], 0) or is_axis(r["az"], 180))]
     fz = [r["w_px"] for r in recs if r["use"] == "fit" and (is_axis(r["az"], 90) or is_axis(r["az"], -90))]
     if not fx or not fz:
@@ -2062,11 +2081,15 @@ def manifest_from_images(images: dict, out_dir, canvas_h: int = 320, margin: flo
     hx, hz = max(fx) / 2 / body_px + 3 * register_voxel, max(fz) / 2 / body_px + 3 * register_voxel
     world = {"bbox_min": [round(-hx, 4), -0.04, round(-hz, 4)], "bbox_max": [round(hx, 4), 1.04, round(hz, 4)]}
     manifest = {"description": "由 manifest_from_images 自动生成", "units": "归一化身高：1 个世界单位 = 角色身高（由遮罩包围盒高度定义）",
-                "world": world, "views": views, "accessories": [], "assumptions": assumptions}
+                "world": world, "views": [v for v in views if v["id"] not in color_ids],
+                "color_views": [v for v in views if v["id"] in color_ids],
+                "accessories": [], "assumptions": assumptions}
+    if color_ids:
+        assumptions.append("取色视图（只提供颜色，不参与外壳和拟合）: " + ", ".join(sorted(color_ids)))
     mp = out_dir / "scene.json"
     mp.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
     # 斜视图：与轴对齐视图的外壳做一维水平配准
-    obl = [v for v, r in zip(views, recs) if not any(is_axis(r["az"], a) for a in (0, 90, 180, -90))]
+    obl = [v for v, r in zip(views, recs) if r["use"] != "color" and not any(is_axis(r["az"], a) for a in (0, 90, 180, -90))]
     if obl:
         man = load_manifest(mp)
         axis_fit = [v for v in man["views"] if v.use == "fit" and v.id not in {o["id"] for o in obl}]
@@ -2454,10 +2477,27 @@ def split_mesh_by_layers(V, F, layer_occs: dict, grid: Grid):
 # 16. 颜色：把参考图投影到网格顶点（投影贴色，不是可微渲染拟合）
 # --------------------------------------------------------------------------------------
 
-def project_vertex_colors(V, F, views, subdivide: int = 1, power: float = 3.0, edge_erode_px: int = 2):
+def load_color_views(manifest_path):
+    """读取清单里的 "color_views"（只提供颜色的视图，格式同 views）。没有则返回 []。"""
+    manifest_path = Path(manifest_path)
+    raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+    cv = raw.get("color_views") or []
+    if not cv:
+        return []
+    tmp = dict(raw, views=[dict(v, use="fit") for v in cv], accessories=[])
+    tmp.pop("color_views")
+    tp = manifest_path.parent / "_color_views.json"
+    tp.write_text(json.dumps(tmp, ensure_ascii=False), encoding="utf-8")
+    return load_manifest(tp)["views"]
+
+
+def project_vertex_colors(V, F, views, subdivide: int = 1, power: float = 3.0, edge_erode_px: int = 2,
+                          fill: str = "diffuse", near_px: float = 3.0):
     """给网格每个顶点一个颜色：从各参考图里取该顶点投影处的像素，按"法线朝向相机的程度"加权混合，
-    被挡住的视图不参与（用网格自身的深度图判断）。没有任何视图正对着看到的顶点（例如只有正 + 侧时的背面）
-    退回到"最正对的那个视图"，等于把那张图的颜色穿透过去——这是填充，不是观测。
+    被挡住的视图不参与（用网格自身的深度图判断），投影点离该图前景超过 near_px 的也不参与（局部图只管自己画了的部分）。
+    没有任何视图正对着看到的顶点（例如只有正 + 侧时的背面）是**填充**而不是观测：
+    fill="diffuse"（默认）沿网格表面把附近已上色顶点的颜色延伸过去；fill="project" 退回到"最正对的那个视图"，
+    等于把那张图穿透过去（正面的脸会印到后脑勺上）。
 
     subdivide：先把网格细分几次再取色（顶点色的分辨率取决于顶点密度）。
     返回 (V, F, 颜色 uint8[n,4], 统计)。只应传入 fit 视图。"""
@@ -2488,7 +2528,7 @@ def project_vertex_colors(V, F, views, subdivide: int = 1, power: float = 3.0, e
         fg = ndi.binary_erosion(v.hard_mask, iterations=edge_erode_px) if edge_erode_px > 0 else v.hard_mask
         if not fg.any():
             fg = v.hard_mask
-        _, ind = ndi.distance_transform_edt(~fg, return_indices=True)
+        dist, ind = ndi.distance_transform_edt(~fg, return_indices=True)
         rgb = v.image[..., :3].astype(np.float32)[ind[0], ind[1]]
         sig = max(0.0, 0.35 * edge * v.camera.ppu)
         if sig > 0.3:
@@ -2504,7 +2544,7 @@ def project_vertex_colors(V, F, views, subdivide: int = 1, power: float = 3.0, e
         uv, z = v.camera.project(V)
         jx = np.clip(np.floor(uv[:, 0]).astype(int), 0, W - 1); jy = np.clip(np.floor(uv[:, 1]).astype(int), 0, H - 1)
         inside = (uv[:, 0] >= 0) & (uv[:, 0] < W) & (uv[:, 1] >= 0) & (uv[:, 1] < H)
-        vis = inside & (z <= zb[jy, jx] + 0.02 * diag)
+        vis = inside & (z <= zb[jy, jx] + 0.02 * diag) & (dist[jy, jx] <= near_px + edge_erode_px)
         col = rgb[jy, jx]
         w = np.where(vis, np.clip(facing, 0, 1) ** power, 0.0)
         acc += w[:, None] * col; wsum += w
@@ -2516,9 +2556,29 @@ def project_vertex_colors(V, F, views, subdivide: int = 1, power: float = 3.0, e
         raise ValueError("没有可用于取色的视图（需要与遮罩同尺寸的参考图）")
     seen = wsum > 0.05
     out = np.where(seen[:, None], acc / np.maximum(wsum, 1e-9)[:, None], best_c)
+    if fill == "diffuse" and seen.any() and not seen.all():
+        import scipy.sparse as sp
+        e = m.edges_unique
+        A = sp.coo_matrix((np.ones(len(e) * 2), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), shape=(n, n)).tocsr()
+        have = seen.copy()
+        col = np.where(have[:, None], out, 0.0)
+        for _ in range(4000):                           # 一圈一圈往外延伸
+            cnt = A @ have.astype(float)
+            new = (~have) & (cnt > 0)
+            if not new.any():
+                break
+            col[new] = (A @ col)[new] / cnt[new, None]
+            have |= new
+        deg = np.maximum(A.sum(1).A1, 1)
+        for _ in range(30):                             # 只平滑填充的部分，去掉延伸留下的条纹
+            sm = (A @ col) / deg[:, None]
+            col[have & ~seen] = sm[have & ~seen]
+        out = np.where(have[:, None], col, out)         # 完全孤立、没有任何已上色顶点的碎块仍用穿透
+    elif fill not in ("diffuse", "project"):
+        raise ValueError("fill 必须是 'diffuse' 或 'project'")
     C = np.concatenate([np.clip(out, 0, 255), np.full((n, 1), 255.0)], 1).astype(np.uint8)
     st = {"views": used, "vertices": int(n), "faces": int(len(F)), "subdivide": int(subdivide),
-          "observed_fraction": round(float(seen.mean()), 4), "filled_fraction": round(float(1 - seen.mean()), 4)}
+          "observed_fraction": round(float(seen.mean()), 4), "filled_fraction": round(float(1 - seen.mean()), 4), "fill": fill}
     return V, F, C, st
 
 

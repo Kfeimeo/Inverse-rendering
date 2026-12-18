@@ -147,11 +147,24 @@ LAYERS = {                       # 或者 CHARRECON_LAYERS=标注.json
 
 ## 颜色
 
-默认会把 fit 视图的参考图**投影**到细化网格的顶点上（`COLORIZE`，环境变量 `CHARRECON_COLOR=0` 可关闭），输出 `refined_color.ply`、
+默认会把参考图**投影**到细化网格的顶点上（`COLORIZE`，环境变量 `CHARRECON_COLOR=0` 可关闭），输出 `refined_color.ply`、
 `model_color.glb`，查看器多一个"细化模型（上色）"标签。这是投影贴色，不是可微渲染拟合：每个顶点取它在各参考图里的像素，
-按法线朝向相机的程度加权，被挡住的视图不参与。没有视图正对着看到的面（例如只有正 + 侧时的背面和另一侧）用最正对的那张图填充，
-等于把正面的颜色穿透到背面——那是填充，不是观测，`metrics.json` 的 `color.filled_fraction` 给出这部分顶点的比例。
-颜色存在顶点上，分辨率取决于顶点密度；`COLOR_SUBDIVIDE` 控制取色前细分几次（默认 1）。参考图里画上去的阴影和线条会原样带到模型上。
+按法线朝向相机的程度加权，被挡住的视图不参与。颜色存在顶点上，分辨率取决于顶点密度；`COLOR_SUBDIVIDE` 控制取色前细分几次（默认 1）。
+参考图里画上去的阴影和线条会原样带到模型上。
+
+没有任何视图正对着看到的面是**填充**，不是观测，`metrics.json` 的 `color.filled_fraction` 给出这部分顶点的比例。`COLOR_FILL` 选择填法：
+`"diffuse"`（默认）沿网格表面把附近已上色的颜色延伸过去；`"project"` 把最正对的那张图穿透过去（只有正面图时，脸会印到后脑勺上）。
+
+**只用来取颜色的视图**：有些图不能参与形状重建（例如没画头的背面服装图，或另一套服装里只有头部可用），可以只拿来上色：
+
+```python
+SHEET_VIEWS = [None, {"id": "back_body", "azimuth_deg": 180, "use": "color", "align_to": "front"}, "front", "side", ...,
+               {"id": "back_head", "azimuth_deg": 180, "use": "color", "color_rows": [0, 105]}, ...]
+```
+
+`use: "color"` 的视图不进外壳、不参与拟合和评估；`align_to` 让局部图沿用另一个视图的缩放并按脚底对齐（否则会按自己的包围盒高度归一化）；
+`color_rows` 只取图片里这几行像素的颜色。图片模式的 `IMAGES` 字典里同样可以写；手写清单时放在顶层的 `"color_views"` 里，格式同 `views`。
+各图是分开画的，对齐只靠脚底和统一比例，会有几个像素的错位。
 
 ## 只给图片就运行（`DATA="images"`）
 
