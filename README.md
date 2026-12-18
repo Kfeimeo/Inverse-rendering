@@ -122,6 +122,12 @@ CHARRECON_DATA=sheet CHARRECON_SHEET=my_character/sheet.png jupyter nbconvert --
 
 实测：把合成样例的四个视图排在一张米色背景的图上，加上标题文字、色标和一个头像大小的圆，四个人物被正确拆出，quick 配置下拟合视图 IoU 0.879 → 0.967，留出 45° 视图 0.858 → 0.864。另外用一张真实的两行十人物手绘设定表试过：十个人物全部正确分开，取其中背、正、侧三个视图重建，拟合视图 IoU 0.909 → 0.964（没有留出视图，无法评估未观测角度）。
 
+### 预先填好参数的版本
+
+`character_reconstruction_sheet.ipynb` 是同一个 Notebook，只是第 0 节换成了针对一张两行十人物设定表的参数（无披风的正面 + 侧面用于形状，
+两张背面图只取颜色，四层分层）。它不带输出，设定图和分层标注也不在仓库里：把它们放到 `my_character/sheet.png` 和 `my_character/layers.json` 后 Run All。
+`my_character/` 已加入 `.gitignore`。
+
 ## 分层外壳（身体 / 长发 / 飘带分开）
 
 只有正 + 侧两个视图时，外壳是"正面轮廓 × 侧面轮廓"：正面有 N 根竖条（腿、马尾、飘带）、侧面有 M 根，就会留下 N×M 根，多数并不存在。
