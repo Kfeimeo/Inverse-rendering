@@ -1,0 +1,31 @@
+{
+  "_comment": "一张设定表（两行、每行五个人物）的示例。把设定图和分层标注放到 my_character/ 下再运行；路径相对于运行时的当前目录。",
+  "mode": "quick",
+  "data": "sheet",
+  "out_dir": "outputs/my_sheet",
+  "sheet": {
+    "path": "my_character/sheet.png",
+    "_views": "表上人物从左到右、先上后下各是什么；不用的填 null。use=color 的只取颜色，不参与形状。",
+    "views": [
+      null,
+      {"id": "back_body", "azimuth_deg": 180, "use": "color", "align_to": "front"},
+      "front",
+      "side",
+      null,
+      null,
+      {"id": "back_head", "azimuth_deg": 180, "use": "color", "color_rows": [0, 105]},
+      null,
+      null,
+      null
+    ],
+    "ignore_boxes": []
+  },
+  "_layers": "分层标注：JSON 文件路径，或直接把标注字典写在这里；null = 不分层。",
+  "layers": "my_character/layers.json",
+  "color": {"enabled": true, "fill": "diffuse", "subdivide": 1},
+  "image_canvas_h": 400,
+  "bg_tolerance": 18,
+  "device": {"prefer": "auto", "gpu_index": null, "gpu_preset": false, "backward_per_view": "auto"},
+  "_overrides": "覆盖算法参数（charrecon.default_config）里的任意项。",
+  "overrides": {"hull": {"voxel_size": 0.0125, "tolerance_px": 2.0}}
+}
