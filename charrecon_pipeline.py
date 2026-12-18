@@ -39,6 +39,10 @@ DEFAULT_RUN_CONFIG = {
     "synthetic_projection": "orthographic",
     "device": {"prefer": "auto", "gpu_index": None, "gpu_preset": False, "backward_per_view": "auto"},
     "overrides": {},                 # 覆盖 charrecon.default_config(mode) 里的任意项，例如 {"hull": {"voxel_size": 0.0125}}
+<<<<<<< HEAD
+=======
+    # 算法参数也可以直接写在顶层（"render": {...}、"hull": {...}、"stages": {...}、"weights": {...} 等），与写在 overrides 里等价
+>>>>>>> 17e4b0b77bc716003c9998a2c77fc4df34584ecc
 }
 
 
@@ -47,7 +51,12 @@ def _deep_update(base, new, where=""):
         if str(k).startswith("_"):               # "_comment" 之类的说明字段
             continue
         if k not in base and where != "overrides" and not where.startswith(("images", "overrides")):
+<<<<<<< HEAD
             raise KeyError(f"配置里有不认识的项: {where + '.' if where else ''}{k}（可用: {sorted(base)}）")
+=======
+            extra = sorted(set(cr.default_config("quick")) - set(DEFAULT_RUN_CONFIG)) if not where else []
+            raise KeyError(f"配置里有不认识的项: {where + '.' if where else ''}{k}（可用: {sorted(base) + extra}）")
+>>>>>>> 17e4b0b77bc716003c9998a2c77fc4df34584ecc
         if isinstance(v, dict) and isinstance(base.get(k), dict) and k not in ("images",):
             _deep_update(base[k], v, f"{where}.{k}" if where else k)
         else:
@@ -60,15 +69,44 @@ def load_run_config(config=None) -> dict:
     缺省项用 DEFAULT_RUN_CONFIG 补齐；以 "_" 开头的键被当作注释忽略；写错的键名会报错。"""
     run = copy.deepcopy(DEFAULT_RUN_CONFIG)
     src = "(defaults)"
+<<<<<<< HEAD
     if config is None:
         config = os.environ.get("CHARRECON_CONFIG", "configs/synthetic.json")
     if isinstance(config, dict):
         _deep_update(run, config); src = "(dict)"
+=======
+
+    def route(c):
+        # 算法参数（render / hull / stages / weights … 以及 device 里的其余项）可以直接写在顶层，
+        # 效果与写在 "overrides" 里相同：对应 Notebook 表格里的 cfg["render"]["sppp"] 这类写法。
+        c = copy.deepcopy(c)
+        algo = cr.default_config("quick")
+        ov = c.setdefault("overrides", {})
+        for k in [k for k in c if k in algo and k not in DEFAULT_RUN_CONFIG]:
+            v = c.pop(k)
+            if isinstance(v, dict) and isinstance(ov.get(k), dict):
+                ov[k].update(v)
+            else:
+                ov[k] = v
+        if isinstance(c.get("device"), dict):
+            extra = [k for k in c["device"] if k not in DEFAULT_RUN_CONFIG["device"] and not str(k).startswith("_")]
+            for k in extra:
+                ov.setdefault("device", {})[k] = c["device"].pop(k)
+        return c
+    if config is None:
+        config = os.environ.get("CHARRECON_CONFIG", "configs/synthetic.json")
+    if isinstance(config, dict):
+        _deep_update(run, route(config)); src = "(dict)"
+>>>>>>> 17e4b0b77bc716003c9998a2c77fc4df34584ecc
     else:
         p = Path(config)
         if not p.exists():
             raise FileNotFoundError(f"找不到配置文件: {p}（当前目录 {Path.cwd()}）")
+<<<<<<< HEAD
         _deep_update(run, json.loads(p.read_text(encoding="utf-8"))); src = str(p)
+=======
+        _deep_update(run, route(json.loads(p.read_text(encoding="utf-8")))); src = str(p)
+>>>>>>> 17e4b0b77bc716003c9998a2c77fc4df34584ecc
     run["_source"] = src
     return run
 
