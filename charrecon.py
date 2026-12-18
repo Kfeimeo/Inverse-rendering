@@ -1994,7 +1994,12 @@ def manifest_from_images(images: dict, out_dir, canvas_h: int = 320, margin: flo
         spec = {"path": spec} if isinstance(spec, (str, Path)) else dict(spec)
         if "azimuth_deg" not in spec and vid not in VIEW_AZIMUTH:
             raise ValueError(f"视图 {vid!r}: 名字不在 {sorted(VIEW_AZIMUTH)} 中，请给出 azimuth_deg")
-        az = float(spec.get("azimuth_deg", VIEW_AZIMUTH.get(vid, 0.0)))
+        az_auto = None
+        if spec.get("azimuth_deg") == "auto":            # 方位角未知：在给定范围内搜索（见下面的斜视图配准）
+            az_auto = tuple(float(x) for x in spec.get("azimuth_range", (0.0, 360.0)))
+            az = sum(az_auto) / 2 + 0.123
+        else:
+            az = float(spec.get("azimuth_deg", VIEW_AZIMUTH.get(vid, 0.0)))
         p = Path(spec["path"])
         if not p.exists():
             raise FileNotFoundError(f"找不到图片: {p}")
@@ -2022,7 +2027,7 @@ def manifest_from_images(images: dict, out_dir, canvas_h: int = 320, margin: flo
                 raise ValueError(f"视图 {vid}: 分层遮罩 {lname} 尺寸 {lm.shape} 与图片 {rgba.shape[:2]} 不一致")
             lay[lname] = lm
         recs.append({"id": vid, "az": az, "use": spec.get("use", "fit"), "conf": float(spec.get("confidence", 1.0)), "lay": lay,
-                     "align": spec.get("align_to"), "rows": spec.get("color_rows"),
+                     "align": spec.get("align_to"), "rows": spec.get("color_rows"), "az_auto": az_auto,
                      "rgba": rgba, "m": m, "box": (x0, y0, x1, y1), "k": k, "minfo": minfo,
                      "w_px": (x1 - x0) * k, "src": str(p)})
     by_id = {r["id"]: r for r in recs}
@@ -2089,26 +2094,59 @@ def manifest_from_images(images: dict, out_dir, canvas_h: int = 320, margin: flo
     mp = out_dir / "scene.json"
     mp.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
     # 斜视图：与轴对齐视图的外壳做一维水平配准
-    obl = [v for v, r in zip(views, recs) if r["use"] != "color" and not any(is_axis(r["az"], a) for a in (0, 90, 180, -90))]
+    obl = [v for v, r in zip(views, recs) if r["use"] != "color"
+           and (r["az_auto"] or not any(is_axis(r["az"], a) for a in (0, 90, 180, -90)))]
     if obl:
         man = load_manifest(mp)
         axis_fit = [v for v in man["views"] if v.use == "fit" and v.id not in {o["id"] for o in obl}]
         grid = make_grid(world["bbox_min"], world["bbox_max"], register_voxel, 4_000_000)
         occ, _ = visual_hull(axis_fit, grid)
         P = grid.centers(np.flatnonzero(occ.ravel()))
-        for o in obl:
-            v = next(x for x in man["views"] if x.id == o["id"])
-            uv, _ = v.camera.project(P)
+        from dataclasses import replace as _dc_replace
+        auto = {r["id"]: r["az_auto"] for r in recs if r["az_auto"]}
+
+        def _register(v, cam):
+            uv, _ = cam.project(P)
             proj = np.zeros((H, W), bool)
             ix, iy = np.floor(uv[:, 0]).astype(int), np.floor(uv[:, 1]).astype(int)
             ok = (ix >= 0) & (ix < W) & (iy >= 0) & (iy < H)
             proj[iy[ok], ix[ok]] = True
-            proj = ndi.binary_dilation(proj, iterations=max(1, int(np.ceil(register_voxel * v.camera.ppu / 2))))
-            best = max(range(-W // 4, W // 4 + 1), key=lambda s: mask_iou(np.roll(v.hard_mask, -s, axis=1), proj))
+            proj = ndi.binary_dilation(proj, iterations=max(1, int(np.ceil(register_voxel * cam.ppu / 2))))
+            # 只有水平平移：先比较每列的像素数粗定位，再在附近用 IoU 精确比较
+            cm, cp = v.hard_mask.sum(0).astype(float), proj.sum(0).astype(float)
+            shifts = list(range(-W // 4, W // 4 + 1))
+            sc = [float(np.minimum(np.roll(cm, -sh), cp).sum()) for sh in shifts]
+            s0 = shifts[int(np.argmax(sc))]
+            best = max(range(s0 - 3, s0 + 4), key=lambda sh: mask_iou(np.roll(v.hard_mask, -sh, axis=1), proj))
+            return best, mask_iou(np.roll(v.hard_mask, -best, axis=1), proj)
+
+        for o in obl:
+            v = next(x for x in man["views"] if x.id == o["id"])
+            cam = _dc_replace(v.camera, center_offset_px=(0.0, 0.0))
+            reg = {"method": "与其余 fit 视图的视觉外壳做一维水平配准"}
+            if o["id"] in auto:
+                lo, hi = auto[o["id"]]
+                cand, scan = list(np.arange(lo, hi + 1e-6, 10.0)), {}
+                for step in (10.0, 2.0, 0.5):
+                    for a in cand:
+                        if a not in scan:
+                            scan[a] = _register(v, _dc_replace(cam, azimuth_deg=float(a)))[1]
+                    a0 = max(scan, key=scan.get)
+                    nxt = step / 5 if step > 0.5 else None
+                    cand = [] if nxt is None else [float(x) for x in np.arange(max(lo, a0 - step), min(hi, a0 + step) + 1e-6, nxt)]
+                a0 = max(scan, key=scan.get)
+                cam = _dc_replace(cam, azimuth_deg=float(a0))
+                o["camera"]["azimuth_deg"] = float(a0)
+                srt = sorted(scan.items())
+                reg.update({"method": "方位角在给定范围内搜索（与其余 fit 视图外壳投影的 IoU 最大），再做一维水平配准",
+                            "azimuth_deg": float(a0), "azimuth_range": [lo, hi],
+                            "azimuth_scan": {f"{a:g}": round(q, 4) for a, q in srt},
+                            "hit_range_boundary": bool(a0 <= lo + 1e-6 or a0 >= hi - 1e-6)})
+                assumptions.append(f"视图 {o['id']} 的方位角是估计值 {a0:g}°（不是标注）；左右对称的角色在 θ 与 180°−θ… 等镜像角度上轮廓相近，范围要给对")
+            best, q = _register(v, cam)
             # 遮罩向左移 best 像素后与外壳投影最吻合 <=> 世界原点在该图中成像于 中心 + best
             o["camera"]["center_offset_px"] = [float(best), 0.0]
-            o["_registration"] = {"method": "与其余 fit 视图的视觉外壳做一维水平配准", "shift_px": int(best),
-                                  "iou_with_hull_projection": round(mask_iou(np.roll(v.hard_mask, -best, axis=1), proj), 4)}
+            o["_registration"] = {**reg, "shift_px": int(best), "iou_with_hull_projection": round(q, 4)}
         assumptions.append("斜视图的水平位置由与其余视图外壳的一维配准估计: " + ", ".join(o["id"] for o in obl))
         mp.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
     return mp
@@ -2356,15 +2394,38 @@ def _polys_to_mask(polys, size):
     return np.asarray(im, np.uint8) > 0
 
 
-def rasterize_layers(spec: dict, images: dict, out_dir) -> dict:
+def _register_aux_mask(aux, target, search=14):
+    """把局部图（同一比例）的遮罩贴到目标视图上：先脚底 + 包围盒水平中心对齐，再小范围平移使它尽量落在目标轮廓内。
+    返回 (目标尺寸的 bool 遮罩, 信息)。"""
+    ya, xa = np.nonzero(aux); yt, xt = np.nonzero(target)
+    dx0 = int(round((xt.min() + xt.max()) / 2 - (xa.min() + xa.max()) / 2)); dy0 = int(yt.max() - ya.max())
+    Ht, Wt = target.shape
+
+    def place(dx, dy):
+        out = np.zeros_like(target)
+        yy, xx = ya + dy, xa + dx
+        ok = (yy >= 0) & (yy < Ht) & (xx >= 0) & (xx < Wt)
+        out[yy[ok], xx[ok]] = True
+        return out
+    best = max(((dx, dy) for dx in range(dx0 - search, dx0 + search + 1) for dy in range(dy0 - 4, dy0 + 5)),
+               key=lambda t: int((place(*t) & target).sum()) - 0.01 * (abs(t[0] - dx0) + abs(t[1] - dy0)))
+    pl = place(*best)
+    return pl, {"offset_px": [int(best[0]), int(best[1])], "initial_offset_px": [dx0, dy0],
+                "fraction_inside_target": round(float((pl & target).sum() / max(1, aux.sum())), 4), "top_row": int(np.nonzero(pl)[0].min())}
+
+
+def rasterize_layers(spec: dict, images: dict, out_dir, aux_images=None, bg_tol: int = 18) -> dict:
     """把多边形标注变成每个视图、每层一张区域遮罩，并写回 images 规格（供 manifest_from_images 使用）。
 
     spec = {视图名: {层名: {"include": "all" 或 [多边形, ...], "exclude": [多边形, ...]}}}
     多边形 = [[x, y], ...]，坐标是**该视图图片**的像素。区域 = include − exclude；各层区域可以重叠。
-    没有出现在 spec 里的视图不约束任何层（等于该层在那个视图用整张轮廓）。返回新的 images 字典。"""
+    可选 "limit_to_image": {"image": 路径 或 aux_images 的下标/键, "below_row": r, "grow_px": 2, "mirror": false, "search": 14}：
+    第 r 行以下，区域还要落在另一张**同比例**局部图（例如没画头发的服装图）的轮廓内——那张图直接画出了被头发挡住的身体边界。
+    没有出现在 spec 里的视图不约束任何层（等于该层在那个视图用整张轮廓）。返回新的 images 字典；
+    配准信息写在 out_dir/layers_info.json。"""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    out = {}
+    out, info = {}, {}
     unknown = set(spec) - set(images)
     if unknown:
         raise ValueError(f"分层标注里的视图 {sorted(unknown)} 不在输入图片 {sorted(images)} 中")
@@ -2378,11 +2439,29 @@ def rasterize_layers(spec: dict, images: dict, out_dir) -> dict:
                 m = np.ones(size[::-1], bool) if inc == "all" else _polys_to_mask(inc, size)
                 if d.get("exclude"):
                     m &= ~_polys_to_mask(d["exclude"], size)
+                if d.get("limit_to_image"):
+                    L = d["limit_to_image"]
+                    src = L["image"]
+                    if aux_images is not None and not (isinstance(src, str) and Path(src).exists()):
+                        src = aux_images[src]
+                    tgt = auto_mask(np.asarray(Image.open(s["path"]).convert("RGBA"), np.uint8), bg_tol)[0] > 0.5
+                    aux = auto_mask(np.asarray(Image.open(src).convert("RGBA"), np.uint8), bg_tol)[0] > 0.5
+                    if L.get("mirror"):                  # 例如用右侧面图去约束左侧面视图
+                        aux = aux[:, ::-1]
+                    pl, inf = _register_aux_mask(aux, tgt, int(L.get("search", 14)))
+                    g = int(L.get("grow_px", 2))
+                    if g > 0:
+                        pl = ndi.binary_dilation(pl, iterations=g)
+                    r0 = int(L.get("below_row", inf["top_row"]))
+                    lim = np.ones_like(m); lim[r0:] = pl[r0:]
+                    m &= lim
+                    info[f"{vid}/{name}"] = {**inf, "image": str(src), "below_row": r0, "grow_px": g, "mirror": bool(L.get("mirror"))}
                 p = out_dir / f"{vid}_layer_{name}.png"
                 Image.fromarray((m * 255).astype(np.uint8), "L").save(p)
                 lay[name] = str(p)
             s["layers"] = lay
         out[vid] = s
+    (out_dir / "layers_info.json").write_text(json.dumps(info, indent=1, ensure_ascii=False), encoding="utf-8")
     return out
 
 
