@@ -32,17 +32,14 @@ DEFAULT_RUN_CONFIG = {
     "sheet": {"path": "my_character/sheet.png", "views": ["front", "side", "back"], "ignore_boxes": []},
     "images": {"front": "my_character/front.png", "side": "my_character/side.png", "back": "my_character/back.png"},
     "layers": None,                  # None | 标注 JSON 的路径 | 直接写标注字典
-    "color": {"enabled": True, "fill": "diffuse", "subdivide": 1},
+    "color": {"enabled": True, "fill": "diffuse", "subdivide": 1, "mirror": True},   # mirror：假设左右对称，缺的一侧用另一侧的镜像上色
     "image_canvas_h": None,          # None = quick 200 / full 400
     "bg_tolerance": 18,
     "manifest": "my_character/scene.json",        # data == "user" 时使用
     "synthetic_projection": "orthographic",
     "device": {"prefer": "auto", "gpu_index": None, "gpu_preset": False, "backward_per_view": "auto"},
     "overrides": {},                 # 覆盖 charrecon.default_config(mode) 里的任意项，例如 {"hull": {"voxel_size": 0.0125}}
-<<<<<<< HEAD
-=======
     # 算法参数也可以直接写在顶层（"render": {...}、"hull": {...}、"stages": {...}、"weights": {...} 等），与写在 overrides 里等价
->>>>>>> 17e4b0b77bc716003c9998a2c77fc4df34584ecc
 }
 
 
@@ -51,12 +48,8 @@ def _deep_update(base, new, where=""):
         if str(k).startswith("_"):               # "_comment" 之类的说明字段
             continue
         if k not in base and where != "overrides" and not where.startswith(("images", "overrides")):
-<<<<<<< HEAD
-            raise KeyError(f"配置里有不认识的项: {where + '.' if where else ''}{k}（可用: {sorted(base)}）")
-=======
             extra = sorted(set(cr.default_config("quick")) - set(DEFAULT_RUN_CONFIG)) if not where else []
             raise KeyError(f"配置里有不认识的项: {where + '.' if where else ''}{k}（可用: {sorted(base) + extra}）")
->>>>>>> 17e4b0b77bc716003c9998a2c77fc4df34584ecc
         if isinstance(v, dict) and isinstance(base.get(k), dict) and k not in ("images",):
             _deep_update(base[k], v, f"{where}.{k}" if where else k)
         else:
@@ -69,12 +62,6 @@ def load_run_config(config=None) -> dict:
     缺省项用 DEFAULT_RUN_CONFIG 补齐；以 "_" 开头的键被当作注释忽略；写错的键名会报错。"""
     run = copy.deepcopy(DEFAULT_RUN_CONFIG)
     src = "(defaults)"
-<<<<<<< HEAD
-    if config is None:
-        config = os.environ.get("CHARRECON_CONFIG", "configs/synthetic.json")
-    if isinstance(config, dict):
-        _deep_update(run, config); src = "(dict)"
-=======
 
     def route(c):
         # 算法参数（render / hull / stages / weights … 以及 device 里的其余项）可以直接写在顶层，
@@ -97,23 +84,18 @@ def load_run_config(config=None) -> dict:
         config = os.environ.get("CHARRECON_CONFIG", "configs/synthetic.json")
     if isinstance(config, dict):
         _deep_update(run, route(config)); src = "(dict)"
->>>>>>> 17e4b0b77bc716003c9998a2c77fc4df34584ecc
     else:
         p = Path(config)
         if not p.exists():
             raise FileNotFoundError(f"找不到配置文件: {p}（当前目录 {Path.cwd()}）")
-<<<<<<< HEAD
-        _deep_update(run, json.loads(p.read_text(encoding="utf-8"))); src = str(p)
-=======
         _deep_update(run, route(json.loads(p.read_text(encoding="utf-8")))); src = str(p)
->>>>>>> 17e4b0b77bc716003c9998a2c77fc4df34584ecc
     run["_source"] = src
     return run
 
 
 def configure(config=None):
     """读取配置并初始化一次运行（输出目录、算法参数、报告）。环境变量 CHARRECON_* 仍可覆盖配置文件里的对应项。"""
-    global RUN, MODE, DATA, SHEET, SHEET_VIEWS, SHEET_IGNORE_BOXES, IMAGES, LAYERS, COLORIZE, COLOR_FILL, COLOR_SUBDIVIDE
+    global RUN, MODE, DATA, SHEET, SHEET_VIEWS, SHEET_IGNORE_BOXES, IMAGES, LAYERS, COLORIZE, COLOR_FILL, COLOR_SUBDIVIDE, COLOR_MIRROR
     global IMAGE_CANVAS_H, BG_TOLERANCE, USER_MANIFEST, OUT_DIR, SYNTH_PROJECTION, DEVICE, GPU_INDEX, GPU_PRESET, BACKWARD_PER_VIEW
     global T_START, cfg, OUT, WORK, REPORT
     env = os.environ.get
@@ -130,6 +112,7 @@ def configure(config=None):
     COLORIZE = (env("CHARRECON_COLOR") == "1") if env("CHARRECON_COLOR") else bool(RUN["color"]["enabled"])
     COLOR_FILL = env("CHARRECON_COLOR_FILL", RUN["color"]["fill"])
     COLOR_SUBDIVIDE = int(env("CHARRECON_COLOR_SUBDIVIDE", RUN["color"]["subdivide"]))
+    COLOR_MIRROR = (env("CHARRECON_COLOR_MIRROR") == "1") if env("CHARRECON_COLOR_MIRROR") else bool(RUN["color"]["mirror"])
     IMAGE_CANVAS_H = int(env("CHARRECON_IMAGE_H", RUN["image_canvas_h"] or 0)) or None
     BG_TOLERANCE = int(RUN["bg_tolerance"])
     USER_MANIFEST = env("CHARRECON_MANIFEST", RUN["manifest"])
@@ -799,7 +782,8 @@ def viewer():
     COLORED = None
     if COLORIZE and all(v.image is not None for v in fit_views):
         color_views = cr.load_color_views(MANIFEST)          # 只提供颜色的视图（例如没画头的背面服装图），不参与外壳和拟合
-        Vcol, Fcol, Ccol, cst = cr.project_vertex_colors(Vr, Fr, fit_views + color_views, subdivide=COLOR_SUBDIVIDE, fill=COLOR_FILL)
+        Vcol, Fcol, Ccol, cst = cr.project_vertex_colors(Vr, Fr, fit_views + color_views, subdivide=COLOR_SUBDIVIDE, fill=COLOR_FILL, mirror=COLOR_MIRROR)
+        if cst["mirrored_views"]: REPORT["assumptions"].append(f"上色假设角色左右对称：{cst['mirrored_views']} 的镜像被用来给没有图的一侧上色（color.mirror=false 可关闭）")
         cr.save_colored(OUT / "refined_color.ply", Vcol, Fcol, Ccol); cr.save_colored(OUT / "model_color.glb", Vcol, Fcol, Ccol)
         REPORT["color"] = cst; COLORED = ("colored", Vcol, Fcol, Ccol)
         viewer_models = {"细化模型（上色）": [COLORED], **viewer_models}

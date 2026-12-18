@@ -2570,16 +2570,33 @@ def load_color_views(manifest_path):
     return load_manifest(tp)["views"]
 
 
-def project_vertex_colors(V, F, views, subdivide: int = 1, power: float = 3.0, edge_erode_px: int = 2,
-                          fill: str = "diffuse", near_px: float = 3.0):
+def _mirrored_view(v):
+    """左右对称假设下的虚拟视图：把视图 v 关于 X=0 平面镜像（方位角取反、图像水平翻转）。"""
+    from dataclasses import replace as _r
+    cx, cy = v.camera.center_offset_px
+    cam = _r(v.camera, azimuth_deg=-float(v.camera.azimuth_deg), center_offset_px=(-float(cx), float(cy)))
+    return View(v.id + "~mirror", v.use, cam, np.ascontiguousarray(v.image[:, ::-1]), np.ascontiguousarray(v.mask[:, ::-1]),
+                v.mask_source, v.confidence)
+
+
+def project_vertex_colors(V, F, views, subdivide: int = 1, power: float = 3.0, edge_erode_px=None,
+                          fill: str = "diffuse", near_px=None, mirror: bool = True, mirror_weight: float = 0.6,
+                          seed_min_weight: float = 0.125):
     """给网格每个顶点一个颜色：从各参考图里取该顶点投影处的像素，按"法线朝向相机的程度"加权混合，
     被挡住的视图不参与（用网格自身的深度图判断），投影点离该图前景超过 near_px 的也不参与（局部图只管自己画了的部分）。
     没有任何视图正对着看到的顶点（例如只有正 + 侧时的背面）是**填充**而不是观测：
     fill="diffuse"（默认）沿网格表面把附近已上色顶点的颜色延伸过去；fill="project" 退回到"最正对的那个视图"，
     等于把那张图穿透过去（正面的脸会印到后脑勺上）。
 
+    线稿的处理：轮廓处的像素是黑色描边。贴着轮廓的顶点（表面几乎侧对相机）取到的就是描边色，如果拿它当填充的起点，
+    整片没被看到的区域都会被染黑。所以 (1) 取色前把前景向内收缩 edge_erode_px（默认按图高的 0.6%，至少 2 px）；
+    (2) 填充的起点只用足够正对相机的顶点（权重 >= seed_min_weight），并且用"去掉细线"的图（灰度闭运算）取色。
+
+    mirror=True（默认）：假设角色左右对称，给每个斜/侧视图补一个镜像的虚拟视图（只在那个方向 60° 内没有真实视图时），
+    权重乘 mirror_weight。只有左侧面图时，右侧就用左侧面的镜像上色，而不是靠填充。这是假设，不是观测。
+
     subdivide：先把网格细分几次再取色（顶点色的分辨率取决于顶点密度）。
-    返回 (V, F, 颜色 uint8[n,4], 统计)。只应传入 fit 视图。"""
+    返回 (V, F, 颜色 uint8[n,4], 统计)。只应传入 fit / color 视图。"""
     import trimesh
     V, F = np.asarray(V, float), np.asarray(F, np.int64)
     for _ in range(int(subdivide)):
@@ -2588,15 +2605,28 @@ def project_vertex_colors(V, F, views, subdivide: int = 1, power: float = 3.0, e
     N = np.asarray(m.vertex_normals, float)
     n = len(V)
     acc, wsum = np.zeros((n, 3)), np.zeros(n)
+    acc_s, wsum_real = np.zeros((n, 3)), np.zeros(n)      # acc_s：去线后的颜色，只用于填充的起点
     best_w, best_c = np.full(n, -1.0), np.zeros((n, 3))
+    views = [v for v in views if v.image is not None and v.image.shape[:2] == v.mask.shape]
+    work = [(v, 1.0) for v in views]
+    mirrored = []
+    if mirror:
+        def adiff(a, b):
+            return abs(((a - b + 180.0) % 360.0) - 180.0)
+        for v in views:
+            az = float(v.camera.azimuth_deg)
+            if abs(np.sin(np.radians(az))) < 0.3:        # 正/背面图的镜像就是它自己翻转，不补
+                continue
+            if all(adiff(-az, float(o.camera.azimuth_deg)) > 60.0 for o in views):
+                work.append((_mirrored_view(v), float(mirror_weight))); mirrored.append(v.id)
     edge = np.linalg.norm(V[m.edges_unique[:, 0]] - V[m.edges_unique[:, 1]], axis=1).mean()
     samples = np.concatenate([V, V[F].mean(1), (V[F[:, [0, 1, 2]]] + V[F[:, [1, 2, 0]]]).reshape(-1, 3) / 2])
     diag = float(np.linalg.norm(V.max(0) - V.min(0)))
     used = []
-    for v in views:
-        if v.image is None or v.image.shape[:2] != v.mask.shape:
-            continue
+    for v, vw in work:
         H, W = v.mask.shape
+        erode = int(edge_erode_px) if edge_erode_px is not None else max(2, int(round(0.006 * H)))
+        near = float(near_px) if near_px is not None else max(3.0, 0.008 * H)
         # 相机前向 = 深度对位置的梯度（数值求，正交/透视通用；透视时是光轴方向的近似）
         p0 = V.mean(0)
         z0 = v.camera.project(p0[None])[1][0]
@@ -2604,14 +2634,17 @@ def project_vertex_colors(V, F, views, subdivide: int = 1, power: float = 3.0, e
         fwd /= np.linalg.norm(fwd) + 1e-12
         facing = -(N @ fwd)
         # 参考图：去掉抗锯齿边缘（混了背景色），背景处填最近的前景色，再按顶点间距略微模糊以免走样
-        fg = ndi.binary_erosion(v.hard_mask, iterations=edge_erode_px) if edge_erode_px > 0 else v.hard_mask
+        fg = ndi.binary_erosion(v.hard_mask, iterations=erode) if erode > 0 else v.hard_mask
         if not fg.any():
             fg = v.hard_mask
         dist, ind = ndi.distance_transform_edt(~fg, return_indices=True)
         rgb = v.image[..., :3].astype(np.float32)[ind[0], ind[1]]
+        k_line = 2 * max(2, int(round(0.008 * H))) + 1                       # 比线条宽：闭运算抹掉暗的细线
+        rgb_s = np.stack([ndi.grey_closing(rgb[..., c], size=(k_line, k_line)) for c in range(3)], -1)
         sig = max(0.0, 0.35 * edge * v.camera.ppu)
         if sig > 0.3:
             rgb = np.stack([ndi.gaussian_filter(rgb[..., c], sig) for c in range(3)], -1)
+        rgb_s = np.stack([ndi.gaussian_filter(rgb_s[..., c], max(sig, 1.0)) for c in range(3)], -1)
         # 深度图：顶点 + 面心 + 边中点 的最小深度
         uvs, zs = v.camera.project(samples)
         zb = np.full((H, W), np.inf)
@@ -2623,24 +2656,28 @@ def project_vertex_colors(V, F, views, subdivide: int = 1, power: float = 3.0, e
         uv, z = v.camera.project(V)
         jx = np.clip(np.floor(uv[:, 0]).astype(int), 0, W - 1); jy = np.clip(np.floor(uv[:, 1]).astype(int), 0, H - 1)
         inside = (uv[:, 0] >= 0) & (uv[:, 0] < W) & (uv[:, 1] >= 0) & (uv[:, 1] < H)
-        vis = inside & (z <= zb[jy, jx] + 0.02 * diag) & (dist[jy, jx] <= near_px + edge_erode_px)
+        vis = inside & (z <= zb[jy, jx] + 0.02 * diag) & (dist[jy, jx] <= near + erode)
         col = rgb[jy, jx]
-        w = np.where(vis, np.clip(facing, 0, 1) ** power, 0.0)
+        w = vw * np.where(vis, np.clip(facing, 0, 1) ** power, 0.0)
         acc += w[:, None] * col; wsum += w
+        acc_s += w[:, None] * rgb_s[jy, jx]
+        if vw == 1.0:
+            wsum_real += w
         fb = np.where(inside, np.abs(facing), -1.0)
         upd = fb > best_w
-        best_w[upd] = fb[upd]; best_c[upd] = col[upd]
+        best_w[upd] = fb[upd]; best_c[upd] = rgb_s[jy, jx][upd]
         used.append(v.id)
     if not used:
         raise ValueError("没有可用于取色的视图（需要与遮罩同尺寸的参考图）")
-    seen = wsum > 0.05
+    seen = wsum >= seed_min_weight                       # 足够正对某个视图才算"看到"；更斜的一律按填充处理
     out = np.where(seen[:, None], acc / np.maximum(wsum, 1e-9)[:, None], best_c)
+    seed = acc_s / np.maximum(wsum, 1e-9)[:, None]
     if fill == "diffuse" and seen.any() and not seen.all():
         import scipy.sparse as sp
         e = m.edges_unique
         A = sp.coo_matrix((np.ones(len(e) * 2), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), shape=(n, n)).tocsr()
         have = seen.copy()
-        col = np.where(have[:, None], out, 0.0)
+        col = np.where(have[:, None], seed, 0.0)
         for _ in range(4000):                           # 一圈一圈往外延伸
             cnt = A @ have.astype(float)
             new = (~have) & (cnt > 0)
@@ -2652,12 +2689,15 @@ def project_vertex_colors(V, F, views, subdivide: int = 1, power: float = 3.0, e
         for _ in range(30):                             # 只平滑填充的部分，去掉延伸留下的条纹
             sm = (A @ col) / deg[:, None]
             col[have & ~seen] = sm[have & ~seen]
-        out = np.where(have[:, None], col, out)         # 完全孤立、没有任何已上色顶点的碎块仍用穿透
+        out = np.where(seen[:, None], out, np.where(have[:, None], col, out))   # 完全孤立的碎块仍用穿透
     elif fill not in ("diffuse", "project"):
         raise ValueError("fill 必须是 'diffuse' 或 'project'")
     C = np.concatenate([np.clip(out, 0, 255), np.full((n, 1), 255.0)], 1).astype(np.uint8)
     st = {"views": used, "vertices": int(n), "faces": int(len(F)), "subdivide": int(subdivide),
-          "observed_fraction": round(float(seen.mean()), 4), "filled_fraction": round(float(1 - seen.mean()), 4), "fill": fill}
+          "observed_fraction": round(float((seen & (wsum_real >= 0.5 * wsum)).mean()), 4),
+          "mirrored_fraction": round(float((seen & (wsum_real < 0.5 * wsum)).mean()), 4),
+          "filled_fraction": round(float(1 - seen.mean()), 4), "fill": fill, "mirrored_views": mirrored,
+          "assumes_left_right_symmetry": bool(mirrored)}
     return V, F, C, st
 
 
