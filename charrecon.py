@@ -2015,9 +2015,27 @@ def manifest_from_images(images: dict, out_dir, canvas_h: int = 320, margin: flo
         if touch:
             minfo["warning_crop"] = "遮罩贴到图像边界：角色可能被裁切，身高归一化会不准"
         k = body_px / (y1 - y0)
-        recs.append({"id": vid, "az": az, "use": spec.get("use", "fit"), "conf": float(spec.get("confidence", 1.0)),
+        lay = {}
+        for lname, lp in (spec.get("layers") or {}).items():
+            lm = _load_gray(Path(lp))
+            if lm.shape != rgba.shape[:2]:
+                raise ValueError(f"视图 {vid}: 分层遮罩 {lname} 尺寸 {lm.shape} 与图片 {rgba.shape[:2]} 不一致")
+            lay[lname] = lm
+        recs.append({"id": vid, "az": az, "use": spec.get("use", "fit"), "conf": float(spec.get("confidence", 1.0)), "lay": lay,
+                     "align": spec.get("align_to"), "rows": spec.get("color_rows"),
                      "rgba": rgba, "m": m, "box": (x0, y0, x1, y1), "k": k, "minfo": minfo,
                      "w_px": (x1 - x0) * k, "src": str(p)})
+    by_id = {r["id"]: r for r in recs}
+    for r in recs:
+        if r["use"] not in ("fit", "holdout", "color"):
+            raise ValueError(f"视图 {r['id']}: use 必须是 fit / holdout / color")
+        if r["align"]:                                   # 局部图（例如没画头的服装图）：沿用参照视图的缩放，脚底对齐
+            if r["align"] not in by_id or by_id[r["align"]]["align"]:
+                raise ValueError(f"视图 {r['id']}: align_to={r['align']!r} 不是一个普通视图")
+            if r["use"] != "color":
+                raise ValueError(f"视图 {r['id']}: align_to 只用于 use='color' 的取色视图")
+            r["k"] = by_id[r["align"]]["k"]
+            r["w_px"] = (r["box"][2] - r["box"][0]) * r["k"]
     W = int(np.ceil(max(r["w_px"] for r in recs) * 1.35 / 2) * 2 + 2 * round(canvas_h * margin))
     H = int(canvas_h)
     views = []
@@ -2027,6 +2045,12 @@ def manifest_from_images(images: dict, out_dir, canvas_h: int = 320, margin: flo
         # 输出像素 (x,y) 取自输入 ((x - tx)/k, (y - ty)/k)：把包围盒中心放到画布中心
         tx = W / 2 - k * (x0 + x1) / 2
         ty = H / 2 - k * (y0 + y1) / 2
+        if r["align"]:
+            rb = by_id[r["align"]]["box"]
+            ty = H / 2 + k * (rb[3] - rb[1]) / 2 - k * y1
+        if r["rows"]:                                    # 只取这几行的颜色（例如只要头部）
+            m2 = np.zeros_like(r["m"]); a, b = int(r["rows"][0]), int(r["rows"][1])
+            m2[a:b] = r["m"][a:b]; r["m"] = m2
         coef = (1 / k, 0, -tx / k, 0, 1 / k, -ty / k)
         mm = np.asarray(Image.fromarray((np.clip(r["m"], 0, 1) * 255).astype(np.uint8)).transform(
             (W, H), Image.AFFINE, coef, resample=Image.BILINEAR), np.uint8)
@@ -2034,7 +2058,13 @@ def manifest_from_images(images: dict, out_dir, canvas_h: int = 320, margin: flo
         im[..., 3] = mm
         Image.fromarray(im, "RGBA").save(out_dir / "views" / f"{r['id']}.png")
         Image.fromarray(mm, "L").save(out_dir / "views" / f"{r['id']}_mask.png")
+        lay_rel = {}
+        for lname, lm in r["lay"].items():
+            lt = np.asarray(Image.fromarray(lm).transform((W, H), Image.AFFINE, coef, resample=Image.BILINEAR), np.uint8)
+            Image.fromarray(((lt > 127) * 255).astype(np.uint8), "L").save(out_dir / "views" / f"{r['id']}_layer_{lname}.png")
+            lay_rel[lname] = f"views/{r['id']}_layer_{lname}.png"
         views.append({"id": r["id"], "image": f"views/{r['id']}.png", "mask": f"views/{r['id']}_mask.png",
+                      **({"layers": lay_rel} if lay_rel else {}),
                       "projection": "orthographic", "use": r["use"], "confidence": r["conf"],
                       "camera": {"azimuth_deg": r["az"], "elevation_deg": 0.0, "target": [0.0, 0.5, 0.0],
                                  "up": [0, 1, 0], "ortho_height": H / body_px, "center_offset_px": [0.0, 0.0]},
@@ -2042,6 +2072,7 @@ def manifest_from_images(images: dict, out_dir, canvas_h: int = 320, margin: flo
     # 世界包围盒：x 来自正/背视图的宽度，z 来自侧视图的宽度
     def is_axis(az, a):
         return abs(((az - a + 180) % 360) - 180) < 1.0
+    color_ids = {r["id"] for r in recs if r["use"] == "color"}
     fx = [r["w_px"] for r in recs if r["use"] == "fit" and (is_axis(r["az"], 0) or is_axis(r["az"], 180))]
     fz = [r["w_px"] for r in recs if r["use"] == "fit" and (is_axis(r["az"], 90) or is_axis(r["az"], -90))]
     if not fx or not fz:
@@ -2050,11 +2081,15 @@ def manifest_from_images(images: dict, out_dir, canvas_h: int = 320, margin: flo
     hx, hz = max(fx) / 2 / body_px + 3 * register_voxel, max(fz) / 2 / body_px + 3 * register_voxel
     world = {"bbox_min": [round(-hx, 4), -0.04, round(-hz, 4)], "bbox_max": [round(hx, 4), 1.04, round(hz, 4)]}
     manifest = {"description": "由 manifest_from_images 自动生成", "units": "归一化身高：1 个世界单位 = 角色身高（由遮罩包围盒高度定义）",
-                "world": world, "views": views, "accessories": [], "assumptions": assumptions}
+                "world": world, "views": [v for v in views if v["id"] not in color_ids],
+                "color_views": [v for v in views if v["id"] in color_ids],
+                "accessories": [], "assumptions": assumptions}
+    if color_ids:
+        assumptions.append("取色视图（只提供颜色，不参与外壳和拟合）: " + ", ".join(sorted(color_ids)))
     mp = out_dir / "scene.json"
     mp.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
     # 斜视图：与轴对齐视图的外壳做一维水平配准
-    obl = [v for v, r in zip(views, recs) if not any(is_axis(r["az"], a) for a in (0, 90, 180, -90))]
+    obl = [v for v, r in zip(views, recs) if r["use"] != "color" and not any(is_axis(r["az"], a) for a in (0, 90, 180, -90))]
     if obl:
         man = load_manifest(mp)
         axis_fit = [v for v in man["views"] if v.use == "fit" and v.id not in {o["id"] for o in obl}]
@@ -2093,7 +2128,12 @@ def _scene_html(parts) -> str:
     from trimesh.viewer.notebook import scene_to_html
     sc = trimesh.Scene()
     ai = 0
-    for name, V, F in parts:
+    for name, V, F, *rest in parts:
+        if rest:                                     # 第 4 项 = 顶点颜色
+            sc.add_geometry(trimesh.Trimesh(np.asarray(V, float), np.asarray(F, np.int64),
+                                            vertex_colors=np.asarray(rest[0], np.uint8), process=False),
+                            node_name=name, geom_name=name)
+            continue
         if name == "body":
             col = VIEWER_COLORS["body"]
         elif name in ("hull", "coarse", "mesh"):
@@ -2104,7 +2144,14 @@ def _scene_html(parts) -> str:
         m = trimesh.Trimesh(np.asarray(V, float), np.asarray(F, np.int64), process=False)
         m.visual.face_colors = np.tile(np.array(col, np.uint8), (len(m.faces), 1))
         sc.add_geometry(m, node_name=name, geom_name=name)
-    return scene_to_html(sc)
+    page = scene_to_html(sc)
+    if any(len(p) > 3 for p in parts):
+        # 带顶点色的模型用不受光照影响的材质显示，否则白色会被灯光压成灰色
+        hook = "scene.add(gltf.scene)"
+        if hook in page:
+            page = page.replace(hook, "gltf.scene.traverse(function(o){if(o.isMesh&&o.geometry.attributes.color){"
+                                      "o.material=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});}});" + hook, 1)
+    return page
 
 
 def export_viewer(path, models: dict, title="3D model viewer", info: dict | None = None) -> str:
@@ -2188,3 +2235,355 @@ def viewer_iframe_html(parts, height=520) -> str:
     import html as _html
     return (f'<iframe srcdoc="{_html.escape(_scene_html(parts))}" width="100%" height="{int(height)}" '
             f'style="border:1px solid #ccc;border-radius:6px" title="3D viewer"></iframe>')
+
+
+# --------------------------------------------------------------------------------------
+# 14. 一张设定表自动拆成多个视图
+# --------------------------------------------------------------------------------------
+
+def split_sheet_auto(sheet_path, out_dir, bg_tol: int = 18, min_height_frac: float = 0.6,
+                     attach_gap_frac: float = 0.05, pad: int = 8, mask_path=None, ignore_boxes=()):
+    """把"一张图里画了所有视角"的设定表自动拆成每个视角一张透明 PNG。
+
+    做法是前景连通块分析（比边缘检测稳：边缘检测给的是线条，还得再闭合成区域）：
+      1) auto_mask() 得到前景（透明通道，或与边界连通的纯色背景）；ignore_boxes 里的矩形先抹掉（水印等）；
+      2) 对前景直接做连通块标记（不膨胀，所以靠得很近但没接触的人物不会被并在一起）；
+      3) 高度 >= min_height_frac × 最高连通块 的算"人物视图"；
+      4) 其余小块若离某个人物不超过 attach_gap_frac × 人物高度，就归给最近的人物（悬浮的头饰、飘带）；
+         更远的（文字、色标、头像特写、单独画的配饰）忽略并报告；
+      5) 按行、再按从左到右排序，每个人物单独存成 RGBA（alpha 只保留属于它的像素）。
+    返回 (views, ignored, info)：views = [{"index", "path", "box": (x0,y0,x1,y1), "area_px"}, ...]。
+    人物互相接触 / 重叠时会连成一块（会给出警告），这种情况请改用 split_sheet() 手工给框。
+    """
+    sheet_path, out_dir = Path(sheet_path), Path(out_dir)
+    if not sheet_path.exists():
+        raise FileNotFoundError(f"找不到设定表: {sheet_path}")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rgba = np.asarray(Image.open(sheet_path).convert("RGBA"), np.uint8)
+    if mask_path:
+        m = _load_gray(Path(mask_path)).astype(np.float32) / 255.0
+        minfo = {"method": "explicit"}
+    else:
+        m, minfo = auto_mask(rgba, bg_tol, min_component_frac=0.0)
+    m = m.copy()
+    for (x0, y0, x1, y1) in ignore_boxes:
+        m[int(y0):int(y1), int(x0):int(x1)] = 0
+    hard = m > 0.5
+    if not hard.any():
+        raise ValueError(f"设定表的前景为空（{minfo}）。请提供透明 PNG 或手工遮罩。")
+    H, W = hard.shape
+    lab, n = ndi.label(hard, structure=np.ones((3, 3)))
+    objs = ndi.find_objects(lab)
+    areas = ndi.sum(hard, lab, range(1, n + 1))
+    heights = np.array([o[0].stop - o[0].start for o in objs])
+    hmax = int(heights.max())
+    fig_ids = [i + 1 for i in range(n) if heights[i] >= min_height_frac * hmax]
+    # 小块归属：到最近人物的距离
+    fig_lab = np.where(np.isin(lab, fig_ids), lab, 0)
+    dist, (iy, ix) = ndi.distance_transform_edt(fig_lab == 0, return_indices=True)
+    nearest = fig_lab[iy, ix]
+    gap = attach_gap_frac * hmax
+    owner = fig_lab.copy()
+    ignored, attached = [], 0
+    for i in range(n):
+        if (i + 1) in fig_ids or areas[i] < 12:
+            continue
+        sl = objs[i]
+        sel = lab[sl] == i + 1
+        d = dist[sl][sel]
+        k = int(np.argmin(d))
+        if d[k] <= gap:
+            owner[sl][sel] = nearest[sl][sel][k]
+            attached += 1
+        else:
+            ignored.append({"box": (int(sl[1].start), int(sl[0].start), int(sl[1].stop), int(sl[0].stop)),
+                            "area_px": int(areas[i])})
+    comps = []
+    for fid in fig_ids:
+        ys, xs = np.nonzero(owner == fid)
+        comps.append({"label": fid, "box": (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1),
+                      "area_px": int(len(ys)), "core_h": int(heights[fid - 1])})
+    # 按行分组（竖直中心相差小于半个人物高算同一行），行内从左到右
+    comps.sort(key=lambda c: (c["box"][1] + c["box"][3]) / 2)
+    rows = []
+    for c in comps:
+        cy = (c["box"][1] + c["box"][3]) / 2
+        if rows and abs(cy - rows[-1]["cy"]) < 0.5 * hmax:
+            rows[-1]["items"].append(c)
+        else:
+            rows.append({"cy": cy, "items": [c]})
+    ordered = [c for r in rows for c in sorted(r["items"], key=lambda c: c["box"][0])]
+    warnings = []
+    if "warning" in minfo:
+        warnings.append(minfo["warning"])
+    widths = np.array([c["box"][2] - c["box"][0] for c in ordered], float)
+    for k, c in enumerate(ordered):
+        if len(ordered) > 1 and widths[k] > 2.2 * np.median(widths):
+            warnings.append(f"第 {k} 块宽度是中位数的 {widths[k] / np.median(widths):.1f} 倍：可能是两个视图连在了一起，"
+                            f"请改用 split_sheet() 手工给框")
+    views = []
+    for k, c in enumerate(ordered):
+        x0, y0, x1, y1 = c["box"]
+        crop = rgba[y0:y1, x0:x1].copy()
+        own = owner[y0:y1, x0:x1] == c["label"]
+        crop[..., 3] = (np.clip(m[y0:y1, x0:x1], 0, 1) * 255 * own).astype(np.uint8)
+        canvas = np.zeros((y1 - y0 + 2 * pad, x1 - x0 + 2 * pad, 4), np.uint8)
+        canvas[pad:-pad, pad:-pad] = crop
+        p = out_dir / f"view_{k}.png"
+        Image.fromarray(canvas, "RGBA").save(p)
+        views.append({"index": k, "path": str(p), "box": c["box"], "area_px": c["area_px"]})
+    info = {"sheet": str(sheet_path), "size": [W, H], "mask": minfo, "rows": len(rows),
+            "figures": len(views), "ignored_components": len(ignored), "attached_small_components": attached,
+            "attach_gap_px": round(float(gap), 1), "warnings": warnings}
+    return views, ignored, info
+
+
+# --------------------------------------------------------------------------------------
+# 15. 分层外壳：把互相遮挡/并排的结构（身体、长发、飘带……）分别求交，消除两视图外壳的"幽灵柱"
+# --------------------------------------------------------------------------------------
+# 只有正 + 侧两个视图时，外壳是"正面轮廓 × 侧面轮廓"。正面有 N 根竖条、侧面有 M 根竖条，就会留下 N×M 根，
+# 其中多数并不存在。给每个结构单独的区域遮罩（可以互相重叠，表示"该结构可能在这里，包括被挡住的部分"），
+# 每层只和自己的区域求交，再取并集，就不会出现"正面的腿 × 侧面的马尾"这种组合。区域是人工标注，不是观测。
+
+def _polys_to_mask(polys, size):
+    from PIL import ImageDraw
+    im = Image.new("L", size, 0)
+    d = ImageDraw.Draw(im)
+    for p in polys:
+        if len(p) < 3:
+            raise ValueError("分层多边形至少需要 3 个点")
+        d.polygon([(float(x), float(y)) for x, y in p], fill=255)
+    return np.asarray(im, np.uint8) > 0
+
+
+def rasterize_layers(spec: dict, images: dict, out_dir) -> dict:
+    """把多边形标注变成每个视图、每层一张区域遮罩，并写回 images 规格（供 manifest_from_images 使用）。
+
+    spec = {视图名: {层名: {"include": "all" 或 [多边形, ...], "exclude": [多边形, ...]}}}
+    多边形 = [[x, y], ...]，坐标是**该视图图片**的像素。区域 = include − exclude；各层区域可以重叠。
+    没有出现在 spec 里的视图不约束任何层（等于该层在那个视图用整张轮廓）。返回新的 images 字典。"""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = {}
+    unknown = set(spec) - set(images)
+    if unknown:
+        raise ValueError(f"分层标注里的视图 {sorted(unknown)} 不在输入图片 {sorted(images)} 中")
+    for vid, s in images.items():
+        s = {"path": s} if isinstance(s, (str, Path)) else dict(s)
+        if vid in spec:
+            size = Image.open(s["path"]).size
+            lay = {}
+            for name, d in spec[vid].items():
+                inc = d.get("include", "all")
+                m = np.ones(size[::-1], bool) if inc == "all" else _polys_to_mask(inc, size)
+                if d.get("exclude"):
+                    m &= ~_polys_to_mask(d["exclude"], size)
+                p = out_dir / f"{vid}_layer_{name}.png"
+                Image.fromarray((m * 255).astype(np.uint8), "L").save(p)
+                lay[name] = str(p)
+            s["layers"] = lay
+        out[vid] = s
+    return out
+
+
+def load_layer_masks(manifest_path, views) -> dict:
+    """读取清单里每个视图的 "layers": {层名: 区域遮罩路径}。返回 {层名: {视图 id: bool 数组}}（已与轮廓求交）。"""
+    manifest_path = Path(manifest_path)
+    raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+    by_id = {v.id: v for v in views}
+    layers = {}
+    for rv in raw["views"]:
+        if rv["id"] not in by_id:
+            continue
+        v = by_id[rv["id"]]
+        for name, rel in (rv.get("layers") or {}).items():
+            m = _load_gray(manifest_path.parent / rel) > 127
+            if m.shape != v.mask.shape:
+                raise ValueError(f"视图 {v.id} 的分层遮罩 {name} 尺寸 {m.shape} 与轮廓 {v.mask.shape} 不一致")
+            layers.setdefault(name, {})[v.id] = m & v.hard_mask
+    return layers
+
+
+def layered_hull(views, layers: dict, grid: Grid, base_occ, tol_px=0.0, chunk=200_000):
+    """每层单独求交：体素要在每个视图里都落进该层的区域（没有标注该层的视图用整张轮廓）。
+    返回 ({层名: occ}, 统计)。并集一定是 base_occ（整体外壳）的子集。"""
+    idx_all = np.flatnonzero(base_occ.ravel())
+    occs, st = {}, {"layers": {}, "base_voxels": int(len(idx_all))}
+    for name, per in layers.items():
+        tests = []
+        for v in views:
+            m = per.get(v.id, v.hard_mask)
+            tests.append(ndi.distance_transform_edt(~m) <= tol_px if tol_px > 0 else m)
+        keep = np.ones(len(idx_all), bool)
+        for s in range(0, len(idx_all), chunk):
+            sl = slice(s, s + chunk)
+            P = grid.centers(idx_all[sl])
+            for v, t in zip(views, tests):
+                uv, z = v.camera.project(P)
+                ins, _ = sample_nearest(t, uv, False)
+                keep[sl] &= ins & (z > 0)
+        o = np.zeros(base_occ.size, bool)
+        o[idx_all[keep]] = True
+        occs[name] = o.reshape(base_occ.shape)
+        st["layers"][name] = {"voxels": int(keep.sum()), "annotated_views": [v.id for v in views if v.id in per]}
+    union = np.zeros_like(base_occ)
+    for o in occs.values():
+        union |= o
+    st["union_voxels"] = int(union.sum())
+    st["removed_vs_plain_hull"] = int(len(idx_all) - union.sum())
+    # 每个视图里，分层后的并集还能盖住多少轮廓像素（标注画错会在这里露出缺口）
+    def coverage(o):
+        P = grid.centers(np.flatnonzero(o.ravel()))
+        cov = {}
+        for v in views:
+            H, W = v.mask.shape
+            uv, _ = v.camera.project(P)
+            proj = np.zeros((H, W), bool)
+            ix, iy = np.floor(uv[:, 0]).astype(int), np.floor(uv[:, 1]).astype(int)
+            ok = (ix >= 0) & (ix < W) & (iy >= 0) & (iy < H)
+            proj[iy[ok], ix[ok]] = True
+            proj = ndi.binary_dilation(proj, iterations=max(1, int(np.ceil(grid.voxel * v.camera.ppu / 2))))
+            cov[v.id] = round(float((proj & v.hard_mask).sum() / max(1, v.hard_mask.sum())), 4)
+        return cov
+    st["silhouette_coverage"] = coverage(union)
+    st["silhouette_coverage_plain_hull"] = coverage(base_occ)
+    return occs, st
+
+
+def split_mesh_by_layers(V, F, layer_occs: dict, grid: Grid):
+    """把一张网格按"最近的分层体素"切成几块（重叠处排在前面的层优先）。返回 [(层名, V, F), ...]。
+    切口处是开口的：这只是给各层单独命名/隐藏用，不是各自封闭的实体。"""
+    names = list(layer_occs)
+    label = np.zeros(next(iter(layer_occs.values())).shape, np.int32)
+    for k in range(len(names) - 1, -1, -1):
+        label[layer_occs[names[k]]] = k + 1
+    _, ind = ndi.distance_transform_edt(label == 0, return_indices=True)
+    ijk = np.floor((np.asarray(V) - grid.bbox_min) / grid.voxel).astype(int)
+    ijk = np.clip(ijk, 0, np.array(label.shape) - 1)
+    near = ind[:, ijk[:, 0], ijk[:, 1], ijk[:, 2]]
+    vl = label[near[0], near[1], near[2]]
+    fl = np.sort(vl[F], axis=1)[:, 1]                  # 三个顶点标签的中位数 = 多数票
+    out = []
+    for k, name in enumerate(names, 1):
+        f = F[fl == k]
+        if len(f) == 0:
+            continue
+        used, inv = np.unique(f, return_inverse=True)
+        out.append((name, np.asarray(V)[used], inv.reshape(f.shape)))
+    return out
+
+
+# --------------------------------------------------------------------------------------
+# 16. 颜色：把参考图投影到网格顶点（投影贴色，不是可微渲染拟合）
+# --------------------------------------------------------------------------------------
+
+def load_color_views(manifest_path):
+    """读取清单里的 "color_views"（只提供颜色的视图，格式同 views）。没有则返回 []。"""
+    manifest_path = Path(manifest_path)
+    raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+    cv = raw.get("color_views") or []
+    if not cv:
+        return []
+    tmp = dict(raw, views=[dict(v, use="fit") for v in cv], accessories=[])
+    tmp.pop("color_views")
+    tp = manifest_path.parent / "_color_views.json"
+    tp.write_text(json.dumps(tmp, ensure_ascii=False), encoding="utf-8")
+    return load_manifest(tp)["views"]
+
+
+def project_vertex_colors(V, F, views, subdivide: int = 1, power: float = 3.0, edge_erode_px: int = 2,
+                          fill: str = "diffuse", near_px: float = 3.0):
+    """给网格每个顶点一个颜色：从各参考图里取该顶点投影处的像素，按"法线朝向相机的程度"加权混合，
+    被挡住的视图不参与（用网格自身的深度图判断），投影点离该图前景超过 near_px 的也不参与（局部图只管自己画了的部分）。
+    没有任何视图正对着看到的顶点（例如只有正 + 侧时的背面）是**填充**而不是观测：
+    fill="diffuse"（默认）沿网格表面把附近已上色顶点的颜色延伸过去；fill="project" 退回到"最正对的那个视图"，
+    等于把那张图穿透过去（正面的脸会印到后脑勺上）。
+
+    subdivide：先把网格细分几次再取色（顶点色的分辨率取决于顶点密度）。
+    返回 (V, F, 颜色 uint8[n,4], 统计)。只应传入 fit 视图。"""
+    import trimesh
+    V, F = np.asarray(V, float), np.asarray(F, np.int64)
+    for _ in range(int(subdivide)):
+        V, F = trimesh.remesh.subdivide(V, F)
+    m = trimesh.Trimesh(V, F, process=False)
+    N = np.asarray(m.vertex_normals, float)
+    n = len(V)
+    acc, wsum = np.zeros((n, 3)), np.zeros(n)
+    best_w, best_c = np.full(n, -1.0), np.zeros((n, 3))
+    edge = np.linalg.norm(V[m.edges_unique[:, 0]] - V[m.edges_unique[:, 1]], axis=1).mean()
+    samples = np.concatenate([V, V[F].mean(1), (V[F[:, [0, 1, 2]]] + V[F[:, [1, 2, 0]]]).reshape(-1, 3) / 2])
+    diag = float(np.linalg.norm(V.max(0) - V.min(0)))
+    used = []
+    for v in views:
+        if v.image is None or v.image.shape[:2] != v.mask.shape:
+            continue
+        H, W = v.mask.shape
+        # 相机前向 = 深度对位置的梯度（数值求，正交/透视通用；透视时是光轴方向的近似）
+        p0 = V.mean(0)
+        z0 = v.camera.project(p0[None])[1][0]
+        fwd = np.array([v.camera.project((p0 + e)[None])[1][0] - z0 for e in np.eye(3)])
+        fwd /= np.linalg.norm(fwd) + 1e-12
+        facing = -(N @ fwd)
+        # 参考图：去掉抗锯齿边缘（混了背景色），背景处填最近的前景色，再按顶点间距略微模糊以免走样
+        fg = ndi.binary_erosion(v.hard_mask, iterations=edge_erode_px) if edge_erode_px > 0 else v.hard_mask
+        if not fg.any():
+            fg = v.hard_mask
+        dist, ind = ndi.distance_transform_edt(~fg, return_indices=True)
+        rgb = v.image[..., :3].astype(np.float32)[ind[0], ind[1]]
+        sig = max(0.0, 0.35 * edge * v.camera.ppu)
+        if sig > 0.3:
+            rgb = np.stack([ndi.gaussian_filter(rgb[..., c], sig) for c in range(3)], -1)
+        # 深度图：顶点 + 面心 + 边中点 的最小深度
+        uvs, zs = v.camera.project(samples)
+        zb = np.full((H, W), np.inf)
+        ix = np.floor(uvs[:, 0]).astype(int); iy = np.floor(uvs[:, 1]).astype(int)
+        ok = (ix >= 0) & (ix < W) & (iy >= 0) & (iy < H)
+        np.minimum.at(zb, (iy[ok], ix[ok]), zs[ok])
+        k = int(np.ceil(0.5 * edge * v.camera.ppu)) * 2 + 3
+        zb = ndi.minimum_filter(zb, size=k, mode="nearest")
+        uv, z = v.camera.project(V)
+        jx = np.clip(np.floor(uv[:, 0]).astype(int), 0, W - 1); jy = np.clip(np.floor(uv[:, 1]).astype(int), 0, H - 1)
+        inside = (uv[:, 0] >= 0) & (uv[:, 0] < W) & (uv[:, 1] >= 0) & (uv[:, 1] < H)
+        vis = inside & (z <= zb[jy, jx] + 0.02 * diag) & (dist[jy, jx] <= near_px + edge_erode_px)
+        col = rgb[jy, jx]
+        w = np.where(vis, np.clip(facing, 0, 1) ** power, 0.0)
+        acc += w[:, None] * col; wsum += w
+        fb = np.where(inside, np.abs(facing), -1.0)
+        upd = fb > best_w
+        best_w[upd] = fb[upd]; best_c[upd] = col[upd]
+        used.append(v.id)
+    if not used:
+        raise ValueError("没有可用于取色的视图（需要与遮罩同尺寸的参考图）")
+    seen = wsum > 0.05
+    out = np.where(seen[:, None], acc / np.maximum(wsum, 1e-9)[:, None], best_c)
+    if fill == "diffuse" and seen.any() and not seen.all():
+        import scipy.sparse as sp
+        e = m.edges_unique
+        A = sp.coo_matrix((np.ones(len(e) * 2), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), shape=(n, n)).tocsr()
+        have = seen.copy()
+        col = np.where(have[:, None], out, 0.0)
+        for _ in range(4000):                           # 一圈一圈往外延伸
+            cnt = A @ have.astype(float)
+            new = (~have) & (cnt > 0)
+            if not new.any():
+                break
+            col[new] = (A @ col)[new] / cnt[new, None]
+            have |= new
+        deg = np.maximum(A.sum(1).A1, 1)
+        for _ in range(30):                             # 只平滑填充的部分，去掉延伸留下的条纹
+            sm = (A @ col) / deg[:, None]
+            col[have & ~seen] = sm[have & ~seen]
+        out = np.where(have[:, None], col, out)         # 完全孤立、没有任何已上色顶点的碎块仍用穿透
+    elif fill not in ("diffuse", "project"):
+        raise ValueError("fill 必须是 'diffuse' 或 'project'")
+    C = np.concatenate([np.clip(out, 0, 255), np.full((n, 1), 255.0)], 1).astype(np.uint8)
+    st = {"views": used, "vertices": int(n), "faces": int(len(F)), "subdivide": int(subdivide),
+          "observed_fraction": round(float(seen.mean()), 4), "filled_fraction": round(float(1 - seen.mean()), 4), "fill": fill}
+    return V, F, C, st
+
+
+def save_colored(path, V, F, C):
+    """带顶点色的 PLY / GLB（按扩展名）。"""
+    import trimesh
+    m = trimesh.Trimesh(np.asarray(V, float), np.asarray(F, np.int64), vertex_colors=np.asarray(C, np.uint8), process=False)
+    m.export(str(path))
