@@ -97,7 +97,7 @@ python charrecon_pipeline.py configs/sheet.example.json
 | `image_canvas_h`、`bg_tolerance` | 图片统一缩放到的图高、抠背景容差 | `IMAGE_CANVAS_H`、`BG_TOLERANCE` |
 | `manifest` | `data = user` 时的清单路径 | `USER_MANIFEST` |
 | `device.prefer`、`gpu_index`、`gpu_preset`、`backward_per_view` | 计算设备 | `DEVICE` 等 |
-| `overrides` | 覆盖算法参数里的任意项，如 `{"hull": {"voxel_size": 0.0125, "tolerance_px": 2}}` | `cfg[...] = ...` |
+| `hull`、`render`、`stages`、`weights` 等 | 算法参数，直接写在顶层，如 `"hull": {"voxel_size": 0.0125}`、`"render": {"sppp": 64}`；`device` 里也可以写 `max_wavefront` 等其余设备项。写在 `overrides` 里等价 | `cfg["hull"]["voxel_size"] = ...` |
 
 下面各小节的 Python 片段沿用旧的变量名写法，对应关系见上表；JSON 里 `None` 写成 `null`，`True` 写成 `true`。
 `configs/sheet.example.json` 是一份完整的设定表配置（分层 + 取色视图），可以直接复制修改。

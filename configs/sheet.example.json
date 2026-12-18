@@ -26,6 +26,7 @@
   "image_canvas_h": 400,
   "bg_tolerance": 18,
   "device": {"prefer": "auto", "gpu_index": null, "gpu_preset": false, "backward_per_view": "auto"},
-  "_overrides": "覆盖算法参数（charrecon.default_config）里的任意项。",
-  "overrides": {"hull": {"voxel_size": 0.0125, "tolerance_px": 2.0}}
+  "_algo": "算法参数（hull / render / stages / weights …）直接写在顶层，对应 Notebook 第 1 节表格里的 cfg[\"hull\"][...] 等。",
+  "hull": {"voxel_size": 0.0125, "tolerance_px": 2.0},
+  "render": {}
 }

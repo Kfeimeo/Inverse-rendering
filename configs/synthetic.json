@@ -5,5 +5,6 @@
   "synthetic_projection": "orthographic",
   "color": {"enabled": true, "fill": "diffuse", "subdivide": 1},
   "device": {"prefer": "auto", "gpu_index": null, "gpu_preset": false, "backward_per_view": "auto"},
-  "overrides": {}
+  "_render": "算法参数直接写在顶层即可，例如 GPU 上提高采样数（对应 Notebook 第 1 节表格里的 cfg[\"render\"][...]）：",
+  "render": {}
 }
