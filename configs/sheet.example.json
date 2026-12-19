@@ -23,6 +23,8 @@
   "_layers": "分层标注：JSON 文件路径，或直接把标注字典写在这里；null = 不分层。",
   "layers": "my_character/layers.json",
   "color": {"enabled": true, "fill": "diffuse", "subdivide": 1, "mirror": true},
+  "_line_prior": "只允许在深色线条处出现深度不连续。enabled: false | \"auto\"（线稿检验通过的视图才用）| true（强制）。检验结果见输出目录的 line_check.png。",
+  "line_prior": {"enabled": false, "weight": 0.5, "tau_px": 3.0, "stride": 1, "width_frac": 0.008, "min_contrast": 0.12},
   "image_canvas_h": 400,
   "bg_tolerance": 18,
   "device": {"prefer": "auto", "gpu_index": null, "gpu_preset": false, "backward_per_view": "auto"},

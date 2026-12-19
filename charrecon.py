@@ -97,6 +97,7 @@ def default_config(mode: str = "quick") -> dict:
             "keypoint": 0.5,
             "placement_depth_prior": 0.05,          # 仅单视图定深时自动放大
             "displacement": 0.05,
+            "depth_line": 0.0,                      # "深度只在线条处不连续"先验；0 = 关。见 Fitter.set_depth_line_prior
         },
         "merge_opposite_ortho_weights": True,
         # ---- 分阶段优化 ----
@@ -1346,6 +1347,7 @@ class Fitter:
         self.rows = []
         self.step = 0
         self.var = {}
+        self.depth = {}                 # view id -> 线条先验用的射线与像素对（set_depth_line_prior 填）
         self._reset_globals()
         self._view_weights()
         self._build()
@@ -1499,6 +1501,8 @@ class Fitter:
                             spp=self.cfg["render"]["spp_train"], seed=int(seed * 131 + vi))
             for k, val in self._image_terms(img, self.ref[v.id], enabled).items():
                 add(k, self.vw[v.id] * val)
+            if "depth_line" in enabled and v.id in self.depth:
+                add("depth_line", self.vw[v.id] * depth_line_loss(mi, dr, self.bundle.scene, self.depth[v.id]))
             if "keypoint" in enabled:
                 for a in self.acc:
                     kp = a.get("anchor_keypoint")
@@ -1541,7 +1545,29 @@ class Fitter:
                         G = np.minimum(img[..., 1 + i], 1.0)
                         tot += self.vw[v.id] * w["part"] * float(
                             (np.abs(G - (t == PART_OBSERVED)) * valid).sum() / max(valid.sum(), 1))
+            if "depth_line" in enabled and v.id in self.depth:
+                with self.dr.suspend_grad():
+                    tot += self.vw[v.id] * w["depth_line"] * _f(
+                        depth_line_loss(self.mi, self.dr, self.bundle.scene, self.depth[v.id]))
         return tot
+
+    # ---------------- 线条先验 ----------------
+    def set_depth_line_prior(self, view_id, line, tau_px: float = 3.0, stride: int = 1, dilate_px: int = 1):
+        """给一个 fit 视图登记"深度只在线条处不连续"的先验。line: (H,W) bool 线条图（extract_lines 的输出）。
+        返回像素对数量。只有 cfg["weights"]["depth_line"] > 0 时才真正进入损失（细化阶段）。"""
+        v = {x.id: x for x in self.views}[view_id]
+        self.depth[view_id] = depth_line_pairs(self.mi, v, line, self.voxel, tau_px, stride, dilate_px)
+        return self.depth[view_id]["n_pairs"]
+
+    def depth_jump_stats(self):
+        """当前网格在各登记视图里：不隔线的相邻像素对中，深度差超过容差的比例与平均超出量（体素）。"""
+        out = {}
+        for vid, d in self.depth.items():
+            with self.dr.suspend_grad():
+                e = np.array(depth_line_loss(self.mi, self.dr, self.bundle.scene, d, per_pair=True))
+            out[vid] = {"pairs": int(d["n_pairs"]), "jump_fraction": round(float((e > 0).mean()), 5),
+                        "mean_excess_voxels": round(float(e.mean()), 5)}
+        return out
 
     # ---------------- 网格健康检查 ----------------
     def _mesh_health(self, V=None):
@@ -1588,6 +1614,8 @@ class Fitter:
             enabled.discard("keypoint")
         if not self.acc:
             enabled.discard("placement_depth_prior")
+        if not self.depth or cfg["weights"].get("depth_line", 0.0) <= 0:
+            enabled.discard("depth_line")
         self.opt = mi.ad.Adam(lr=1e-3)
         for k in keys:
             self.opt[k] = self.var[k]
@@ -1717,7 +1745,7 @@ class Fitter:
         self.max_disp = float(c["max_displacement_voxels"] * self.voxel)
         self.n0_faces = None
         info = self.run_stage("refine", ["u"], {"u": c["lr"]}, c["iters"],
-                              ["l1", "soft_iou", "part", "displacement"], refine=True)
+                              ["l1", "soft_iou", "part", "displacement", "depth_line"], refine=True)
         # 固化：把限幅后的顶点写成新的基准
         self.opt = mi.ad.Adam(lr=1e-3); self.opt["u"] = self.var["u"]
         V = np.array(dr.ravel(self._body_vertices()), dtype=np.float64).reshape(-1, 3)
@@ -2706,3 +2734,223 @@ def save_colored(path, V, F, C):
     import trimesh
     m = trimesh.Trimesh(np.asarray(V, float), np.asarray(F, np.int64), vertex_colors=np.asarray(C, np.uint8), process=False)
     m.export(str(path))
+
+
+# --------------------------------------------------------------------------------------
+# 17. 线稿诊断与"只允许在线条处深度不连续"的先验
+# --------------------------------------------------------------------------------------
+
+def extract_lines(view, width_frac: float = 0.008, min_contrast: float = 0.12):
+    """从参考图里取"暗且细"的线条（不要求纯黑：深蓝、深灰的描线也算）。
+
+    亮度图做灰度闭运算（核比线条宽）会把细的暗结构填平；闭运算结果 − 原图 = 暗细结构的强度（黑顶帽）。
+    强度超过 min_contrast（0~1）的前景像素算线条。大片的深色区域（深色裙子）不是细结构，不会被当成线。
+    返回 (line bool[H,W], strength float[H,W], 核大小)。"""
+    H = view.mask.shape[0]
+    k = 2 * max(2, int(round(width_frac * H))) + 1
+    lum = (view.image[..., :3].astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)) / 255.0
+    fg = view.hard_mask
+    _, ind = ndi.distance_transform_edt(~fg, return_indices=True)
+    lum = lum[ind[0], ind[1]]                             # 背景填成最近的前景亮度，避免把轮廓外侧当成对比
+    strength = ndi.grey_closing(lum, size=(k, k)) - lum
+    line = (strength > min_contrast) & fg
+    return line, strength, k
+
+
+def line_diagnostics(view, width_frac: float = 0.008, min_contrast: float = 0.12, flat_std: float = 0.10):
+    """检验一张画稿能不能支撑"深度只在线条处不连续"的先验。返回 (指标 dict, 图层 dict)。
+
+    * 线条是否清晰：线宽（像素）、对比度、模糊程度（线条像素里"半深不浅"的比例）。
+    * 外轮廓是否描了线：轮廓边界上有多大比例在线条 2 px 以内。
+    * 封闭区域是否良定义：用线条把前景切成区域后——
+        - leak_fraction：把线条加粗 1 px（补上小缺口）后，原来的一个区域会不会裂成几块。会裂说明线条有缺口，
+          区域是"漏"的。按面积计的比例。
+        - impure_fraction：平涂画稿里一个区域应该是一种颜色。区域内颜色标准差超过 flat_std 的面积比例；
+          大说明线条没把不同颜色的部分隔开（或者画稿不是平涂）。
+    阈值是经验值，判断结果只说明"值不值得启用先验"，不是硬性保证。"""
+    from skimage.morphology import skeletonize
+    fg = view.hard_mask
+    H = fg.shape[0]
+    line, strength, k = extract_lines(view, width_frac, min_contrast)
+    n_line = int(line.sum())
+    out = {"view": view.id, "image_height": int(H), "figure_height_px": int(np.ptp(np.nonzero(fg)[0]) + 1),
+           "kernel_px": int(k), "line_pixel_fraction": round(n_line / max(1, fg.sum()), 4)}
+    if n_line < 50:
+        out.update({"ok": False, "reason": "几乎没有检测到线条"})
+        return out, {"line": line, "labels": np.zeros(fg.shape, np.int32)}
+    sk = skeletonize(line)
+    width = n_line / max(1, int(sk.sum()))
+    core = strength[line]
+    out["line_width_px"] = round(float(width), 2)
+    out["line_contrast_median"] = round(float(np.median(core)), 3)
+    # 模糊：线条附近（加粗 1 px 的范围内）强度落在 [0.3, 0.7]×阈值上方中位数 的"过渡"像素占比
+    near = ndi.binary_dilation(line, iterations=1) & fg
+    ref = float(np.median(core))
+    out["soft_edge_fraction"] = round(float(((strength[near] > 0.25 * ref) & (strength[near] < 0.6 * ref)).mean()), 3)
+    # 外轮廓描线覆盖率
+    edge = fg & ~ndi.binary_erosion(fg)
+    d_line = ndi.distance_transform_edt(~line)
+    out["outline_coverage"] = round(float((d_line[edge] <= 2.5).mean()), 3)
+    # 区域
+    st4 = ndi.generate_binary_structure(2, 1)
+    lab, n = ndi.label(fg & ~line, structure=st4)
+    lab2, _ = ndi.label(fg & ~ndi.binary_dilation(line, iterations=1), structure=st4)
+    area = np.bincount(lab.ravel(), minlength=n + 1).astype(float)
+    area[0] = 0
+    big = area >= max(20.0, 2e-4 * fg.sum())              # 太小的碎片不计
+    out["regions"] = int(big.sum())
+    out["tiny_fragment_area_fraction"] = round(float(area[~big].sum() / max(1.0, area.sum())), 4)
+    # 漏：区域在补缺口后的最大连通块占它（未被加粗线条吃掉的部分）的比例
+    m = (lab > 0) & (lab2 > 0)
+    pair = lab[m].astype(np.int64) * (int(lab2.max()) + 1) + lab2[m]
+    up, cnt = np.unique(pair, return_counts=True)
+    owner = up // (int(lab2.max()) + 1)
+    tot = np.bincount(owner, weights=cnt, minlength=n + 1)
+    mx = np.zeros(n + 1); np.maximum.at(mx, owner, cnt)
+    leaky = big & (tot > 0) & (mx < 0.85 * np.maximum(tot, 1))
+    out["leak_fraction"] = round(float(area[leaky].sum() / max(1.0, area[big].sum())), 4)
+    # 颜色纯度
+    rgb = view.image[..., :3].astype(np.float32) / 255.0
+    idx = np.arange(1, n + 1)
+    var = sum(ndi.variance(rgb[..., c], lab, idx) for c in range(3))
+    std = np.zeros(n + 1); std[1:] = np.sqrt(np.maximum(var, 0))
+    impure = big & (std > flat_std)
+    out["impure_fraction"] = round(float(area[impure].sum() / max(1.0, area[big].sum())), 4)
+    checks = {"line_width_px>=1.5": out["line_width_px"] >= 1.5,
+              "line_contrast_median>=0.2": out["line_contrast_median"] >= 0.2,
+              "outline_coverage>=0.8": out["outline_coverage"] >= 0.8,
+              "leak_fraction<=0.15": out["leak_fraction"] <= 0.15,
+              "impure_fraction<=0.25": out["impure_fraction"] <= 0.25}
+    out["checks"] = {k2: bool(v) for k2, v in checks.items()}
+    out["ok"] = bool(all(checks.values()))
+    flag = np.zeros(fg.shape, np.uint8)                   # 1 = 正常区域, 2 = 漏, 3 = 颜色不纯, 4 = 线条
+    flag[lab > 0] = 1
+    flag[leaky[lab] & (lab > 0)] = 2
+    flag[impure[lab] & (lab > 0)] = 3
+    flag[line] = 4
+    return out, {"line": line, "labels": lab, "flag": flag, "strength": strength}
+
+
+def depth_line_pairs(mi, view, line, unit, tau_px: float = 3.0, stride: int = 1, dilate_px: int = 1):
+    """为一个视图准备线条先验的数据：前景像素的固定射线，以及"相邻且中间没有线条"的像素对。
+
+    * 射线取自求导相机（与轮廓拟合用的是同一台），方向固定，不随网格变。
+    * 相邻 = 水平或竖直相隔 stride 个像素；两端都在参考轮廓内，且连线上（含两端，线条先加粗 dilate_px）没有线条。
+    * 容差 tau = tau_px × stride × 像素的世界尺寸：相邻像素深度差在这以内算"连续的斜面"，不罚
+      （tau_px=3 相当于允许约 72° 以内的倾斜）。
+    unit 是损失的长度单位（体素边长）。"""
+    cam = view.ad_camera or view.camera
+    H, W = view.mask.shape
+    s = max(1, int(stride))
+    fg = view.hard_mask
+    blk = ndi.binary_dilation(line, iterations=dilate_px) if dilate_px > 0 else np.asarray(line, bool)
+    ys, xs = np.mgrid[0:H:s, 0:W:s]
+    node = fg[ys, xs] & ~blk[ys, xs]
+    idx = -np.ones(node.shape, np.int64)
+    idx[node] = np.arange(int(node.sum()))
+    # 两个网格点之间（不含端点）有没有线条
+    bh = np.zeros(node.shape, bool); bv = np.zeros(node.shape, bool)
+    for k in range(1, s):
+        xx = np.minimum(xs + k, W - 1); yy = np.minimum(ys + k, H - 1)
+        bh |= blk[ys, xx]; bv |= blk[yy, xs]
+    ph = node[:, :-1] & node[:, 1:] & ~bh[:, :-1]
+    pv = node[:-1, :] & node[1:, :] & ~bv[:-1, :]
+    ia = np.concatenate([idx[:, :-1][ph], idx[:-1, :][pv]])
+    ib = np.concatenate([idx[:, 1:][ph], idx[1:, :][pv]])
+    uv = np.stack([xs[node] + 0.5, ys[node] + 0.5], -1).astype(np.float64)
+    d, f, r, u = cam.basis()
+    if cam.projection == "orthographic":
+        a = uv[:, 0] - W / 2 - cam.center_offset_px[0]
+        b = -(uv[:, 1] - H / 2 - cam.center_offset_px[1])
+        O = np.asarray(cam.target, float) + (a[:, None] * r + b[:, None] * u) / cam.ppu + cam.cam_distance() * d
+        D = np.repeat(f[None], len(uv), 0)
+        px = 1.0 / cam.ppu
+    else:
+        sc = (H / 2) / np.tan(np.radians(cam.fov_y_deg) / 2)
+        a = uv[:, 0] - W / 2 - cam.center_offset_px[0]
+        b = -(uv[:, 1] - H / 2 - cam.center_offset_px[1])
+        D = f[None] + (a[:, None] / sc) * r + (b[:, None] / sc) * u
+        D /= np.linalg.norm(D, axis=1, keepdims=True)
+        O = np.repeat(np.asarray(cam.origin(), float)[None], len(uv), 0)
+        px = float(cam.distance) / sc                    # target 深度处一个像素的世界尺寸
+    F32 = lambda x: mi.Float(np.ascontiguousarray(x, np.float32))
+    return {"o": mi.Point3f(F32(O[:, 0]), F32(O[:, 1]), F32(O[:, 2])),
+            "d": mi.Vector3f(F32(D[:, 0]), F32(D[:, 1]), F32(D[:, 2])),
+            "cos": F32(D @ f), "ia": mi.UInt32(ia.astype(np.uint32)), "ib": mi.UInt32(ib.astype(np.uint32)),
+            "tau": float(tau_px * s * px), "unit": float(unit), "n_pairs": int(len(ia)), "n_rays": int(len(uv)),
+            "uv": uv, "pairs_np": (ia, ib)}
+
+
+def depth_line_loss(mi, dr, scene, data, per_pair: bool = False):
+    """线条先验的损失：对每一对"中间没有线条"的相邻像素，罚 max(0, |Δ深度| − tau) / unit，取平均。
+
+    深度用固定射线与场景求交得到（scene.ray_intersect），si.t 对顶点位置可导，所以梯度会把断开的两片表面
+    沿视线方向互相拉近；命中哪个三角形的"切换"不求导。两端有一端没打到网格的像素对不计（那是轮廓项管的）。"""
+    if data["n_pairs"] == 0:
+        return mi.Float(0.0)
+    si = scene.ray_intersect(mi.Ray3f(data["o"], data["d"]))
+    z = dr.select(si.is_valid(), si.t * data["cos"], 0.0)          # 沿相机前向的深度
+    hit = si.is_valid()
+    za, zb = dr.gather(mi.Float, z, data["ia"]), dr.gather(mi.Float, z, data["ib"])
+    ok = dr.gather(mi.Bool, hit, data["ia"]) & dr.gather(mi.Bool, hit, data["ib"])
+    e = dr.select(ok, dr.maximum(dr.abs(za - zb) - data["tau"], 0.0), 0.0) / data["unit"]
+    return e if per_pair else dr.sum(e) / data["n_pairs"]
+
+
+def depth_line_selftest(workdir, log=print):
+    """线条先验的自检（不依赖任何画稿）：正对相机的两块平板，前后错开一段，中间是一道深度台阶。
+
+    1) 不给线条：损失 > 0；对"后板的深度"求导，自动微分与中心差分一致；沿负梯度走，台阶变小。
+    2) 在台阶处给一条线：损失 = 0，梯度 = 0（台阶被允许）。
+    3) 斜面（没有台阶、坡度在容差内）：损失 = 0（不会把正常的斜面压平）。
+    任何一项不成立都抛 AssertionError。"""
+    import mitsuba as mi, drjit as dr
+
+    def quad(x0, x1, z0, z1):                              # x∈[x0,x1], y∈[0,1]，左边深度 z0、右边 z1
+        V = np.array([[x0, 0, z0], [x1, 0, z1], [x1, 1, z1], [x0, 1, z0]], float)
+        return V, np.array([[0, 1, 2], [0, 2, 3]])
+
+    def run(step, slope, with_line):
+        Va, Fa = quad(-0.5, 0.0, 0.0, 0.0)
+        Vb, Fb = quad(0.0, 0.5, -step, -step - slope)
+        V = np.concatenate([Va, Vb]); F = np.concatenate([Fa, Fb + 4])
+        b = SceneBundle(make_parts((V, F), []), Path(workdir) / "depth_line_selftest", sppp=4)
+        cam = Camera("orthographic", 64, 64, 0.0, 0.0, (0.0, 0.5, 0.0), ortho_height=1.25)
+        mask = np.zeros((64, 64), np.float32)
+        uv, _ = cam.project(V)
+        mask[int(np.ceil(uv[:, 1].min())) + 1:int(uv[:, 1].max()) - 1, int(np.ceil(uv[:, 0].min())) + 1:int(uv[:, 0].max()) - 1] = 1
+        view = View("t", "fit", cam, np.zeros((64, 64, 4), np.uint8), mask, "explicit")
+        line = np.zeros((64, 64), bool)
+        if with_line:
+            line[:, 31:33] = True                          # 台阶在 x=0，即第 32 列的左边界
+        data = depth_line_pairs(mi, view, line, unit=0.02, tau_px=3.0, dilate_px=1)
+        key = b.key("body")
+        base = mi.Float(V.astype(np.float32).ravel())
+        sel = np.zeros(V.shape, np.float32); sel[4:, 2] = 1.0     # 后板整体沿 z 平移
+        selj = mi.Float(sel.ravel())
+
+        def loss(off):
+            b.params[key] = base + selj * off
+            b.params.update()
+            return depth_line_loss(mi, dr, b.scene, data)
+        off = mi.Float(0.0); dr.enable_grad(off)
+        L = loss(off); dr.backward(L)
+        g = float(np.array(dr.grad(off))[0]); L0 = _f(L)
+        h = 1e-3
+        with dr.suspend_grad():
+            fd = (_f(loss(mi.Float(h))) - _f(loss(mi.Float(-h)))) / (2 * h)
+            L_after = _f(loss(mi.Float(-0.02 * np.sign(g)))) if g != 0 else L0
+        return {"loss": L0, "grad_ad": g, "grad_fd": fd, "loss_after_step": L_after, "pairs": data["n_pairs"]}
+
+    r1 = run(0.2, 0.0, False)
+    assert r1["loss"] > 0 and r1["grad_ad"] != 0, r1
+    assert abs(r1["grad_ad"] - r1["grad_fd"]) <= 0.02 * abs(r1["grad_fd"]) + 1e-6, r1
+    assert r1["loss_after_step"] < r1["loss"], r1
+    r2 = run(0.2, 0.0, True)
+    assert r2["loss"] == 0.0 and r2["grad_ad"] == 0.0, r2
+    r3 = run(0.0, 0.02, False)
+    assert r3["loss"] == 0.0, r3
+    out = {"step_no_line": r1, "step_with_line": r2, "slope_no_line": r3, "passed": True}
+    log(f"线条先验自检: 无线台阶 loss={r1['loss']:.4f} grad AD/FD={r1['grad_ad']:.4f}/{r1['grad_fd']:.4f} "
+        f"走一步后 {r1['loss_after_step']:.4f}；有线台阶 loss={r2['loss']}；斜面 loss={r3['loss']}")
+    return out

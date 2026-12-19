@@ -33,6 +33,8 @@ DEFAULT_RUN_CONFIG = {
     "images": {"front": "my_character/front.png", "side": "my_character/side.png", "back": "my_character/back.png"},
     "layers": None,                  # None | 标注 JSON 的路径 | 直接写标注字典
     "color": {"enabled": True, "fill": "diffuse", "subdivide": 1, "mirror": True},   # mirror：假设左右对称，缺的一侧用另一侧的镜像上色
+    # 线条先验：只允许在画稿的深色线条处出现深度不连续。enabled: false | "auto"（线稿检验通过的视图才用）| true（强制）
+    "line_prior": {"enabled": False, "weight": 0.5, "tau_px": 3.0, "stride": 1, "width_frac": 0.008, "min_contrast": 0.12},
     "image_canvas_h": None,          # None = quick 200 / full 400
     "bg_tolerance": 18,
     "manifest": "my_character/scene.json",        # data == "user" 时使用
@@ -97,7 +99,7 @@ def configure(config=None):
     """读取配置并初始化一次运行（输出目录、算法参数、报告）。环境变量 CHARRECON_* 仍可覆盖配置文件里的对应项。"""
     global RUN, MODE, DATA, SHEET, SHEET_VIEWS, SHEET_IGNORE_BOXES, IMAGES, LAYERS, COLORIZE, COLOR_FILL, COLOR_SUBDIVIDE, COLOR_MIRROR
     global IMAGE_CANVAS_H, BG_TOLERANCE, USER_MANIFEST, OUT_DIR, SYNTH_PROJECTION, DEVICE, GPU_INDEX, GPU_PRESET, BACKWARD_PER_VIEW
-    global T_START, cfg, OUT, WORK, REPORT
+    global T_START, cfg, OUT, WORK, REPORT, LINE_PRIOR, LINE_CHECK
     env = os.environ.get
     RUN = load_run_config(config)
     MODE = env("CHARRECON_MODE", RUN["mode"])
@@ -113,6 +115,9 @@ def configure(config=None):
     COLOR_FILL = env("CHARRECON_COLOR_FILL", RUN["color"]["fill"])
     COLOR_SUBDIVIDE = int(env("CHARRECON_COLOR_SUBDIVIDE", RUN["color"]["subdivide"]))
     COLOR_MIRROR = (env("CHARRECON_COLOR_MIRROR") == "1") if env("CHARRECON_COLOR_MIRROR") else bool(RUN["color"]["mirror"])
+    LINE_PRIOR = dict(RUN["line_prior"]); LINE_CHECK = {}
+    if LINE_PRIOR["enabled"] not in (False, True, "auto"):
+        raise ValueError('line_prior.enabled 只能是 false、true 或 "auto"')
     IMAGE_CANVAS_H = int(env("CHARRECON_IMAGE_H", RUN["image_canvas_h"] or 0)) or None
     BG_TOLERANCE = int(RUN["bg_tolerance"])
     USER_MANIFEST = env("CHARRECON_MANIFEST", RUN["manifest"])
@@ -283,6 +288,33 @@ def show_inputs():
         return fig
     fig = show_views(views, "inputs as loaded: masks, keypoints (+), world axes X red / Y green / Z blue, part masks yellow (unknown: orange dotted)")
     fig.savefig(OUT / "inputs_overview.png", dpi=110); plt.show()
+    if DATA != "synthetic" or LINE_PRIOR["enabled"]:
+        line_check()
+
+
+def line_check():
+    """线稿检验：线条是否清晰、封闭区域是否良定义（决定线条先验能不能用）"""
+    global LINE_CHECK
+    from matplotlib.colors import ListedColormap
+    LINE_CHECK = {}
+    vs = [v for v in fit_views if v.image is not None and v.image[..., :3].std() > 1]
+    if not vs:
+        print("没有带颜色的参考图，跳过线稿检验"); return
+    fig, axes = plt.subplots(2, len(vs), figsize=(3.6 * len(vs), 8.4), squeeze=False)
+    cmap = ListedColormap(["#ffffff", "#bfe3c0", "#f2b134", "#e4572e", "#111111"])
+    for j, v in enumerate(vs):
+        m, lay = cr.line_diagnostics(v, LINE_PRIOR["width_frac"], LINE_PRIOR["min_contrast"])
+        LINE_CHECK[v.id] = {"metrics": m, "line": lay["line"]}
+        axes[0, j].imshow(v.image[..., :3]); axes[0, j].set_title(f"{v.id}: reference", fontsize=9)
+        axes[1, j].imshow(lay.get("flag", lay["line"].astype(np.uint8) * 4), cmap=cmap, vmin=0, vmax=4, interpolation="nearest")
+        axes[1, j].set_title(f"lines black | ok green | leaky yellow | mixed colour red\nok={m['ok']}", fontsize=8)
+        for a in axes[:, j]: a.axis("off")
+        print(f"[{v.id}] 线宽 {m.get('line_width_px')} px | 对比度 {m.get('line_contrast_median')} | 外轮廓描线 {m.get('outline_coverage')} | "
+              f"区域 {m.get('regions')} | 漏 {m.get('leak_fraction')} | 颜色不纯 {m.get('impure_fraction')} -> {'通过' if m['ok'] else '不通过'}")
+        if not m["ok"]:
+            print("    未通过的检查:", [k for k, ok in m.get("checks", {}).items() if not ok] or m.get("reason"))
+    fig.tight_layout(); fig.savefig(OUT / "line_check.png", dpi=110); plt.show()
+    REPORT["line_check"] = {k: d["metrics"] for k, d in LINE_CHECK.items()}
 
 
 def keypoint_check():
@@ -638,6 +670,8 @@ def gradient_tests():
         print(f"{sig:20s} loss={r['loss']:.5f} AD梯度={r['grad']:+.4f} 有限差分={r['finite_difference']:+.4f} 相对误差={r['rel_err']:.1%} "
               f"负梯度一步: {r['loss_before_step']:.5f} -> {r['loss_after_neg_grad_step']:.5f}  通过={r['passed']}")
     REPORT["gradient_tests"] = GRAD_TESTS
+    if LINE_PRIOR["enabled"]:
+        REPORT["depth_line_selftest"] = cr.depth_line_selftest(WORK)   # 不通过会抛异常
 
     # 对照：同一场景换成 sppp=0（不采样主可见边界），轮廓梯度应消失 —— 说明它不能替代 projective 边界采样
     sph2 = trimesh.creation.icosphere(subdivisions=3, radius=0.5)
@@ -671,6 +705,23 @@ def fit_setup():
         print("把留出视图交给 Fitter 会被拒绝 ✔")
     if fitter.skipped_views: REPORT["warnings"].append(f"近正交超限而未做 AD 拟合的视图: {fitter.skipped_views}")
     STAGES = []
+    if LINE_PRIOR["enabled"]:
+        used, skipped = {}, []
+        for v in fitter.views:
+            d = LINE_CHECK.get(v.id)
+            if d is None or (LINE_PRIOR["enabled"] == "auto" and not d["metrics"]["ok"]):
+                skipped.append(v.id); continue
+            used[v.id] = fitter.set_depth_line_prior(v.id, d["line"], LINE_PRIOR["tau_px"], LINE_PRIOR["stride"])
+        if used:
+            cfg["weights"]["depth_line"] = float(LINE_PRIOR["weight"])
+        forced = [k for k in used if not LINE_CHECK[k]["metrics"]["ok"]]
+        REPORT["line_prior"] = {"enabled": LINE_PRIOR["enabled"], "weight": cfg["weights"]["depth_line"], "views_used": used,
+                                "views_skipped": skipped, "forced_despite_failed_check": forced}
+        print("线条先验: 使用的视图(像素对数)", used, "| 跳过", skipped)
+        if forced:
+            REPORT["warnings"].append(f"线条先验在线稿检验不通过的视图上被强制启用: {forced}；缺口处的真实深度台阶会被压平")
+        if skipped and not used:
+            REPORT["warnings"].append("线条先验已请求但没有视图通过线稿检验，未启用")
 
     def snapshot(tag):
         body, accw = fitter.current_parts_np()
@@ -694,7 +745,12 @@ def fit_remesh():
     rm = fitter.remesh_boundary(cfg["stages"]["refine"]["remesh_subdivide"])
     print("阶段边界:", {k: rm[k] for k in ("topology_changed", "vertices", "faces")})
     STAGES.append({"stage": "remesh_boundary", **{k: rm[k] for k in ("topology_changed", "vertices", "faces")}})
+    dj0 = fitter.depth_jump_stats() if fitter.depth else None
     STAGES.append(fitter.stage_refine()); snapshot("refined")
+    if dj0 is not None:
+        REPORT["line_prior"]["depth_jumps_before_refine"] = dj0
+        REPORT["line_prior"]["depth_jumps_after_refine"] = fitter.depth_jump_stats()
+        print("不隔线的相邻像素深度跳变（细化前 -> 后）:", dj0, "->", REPORT["line_prior"]["depth_jumps_after_refine"])
     print("细化后网格健康:", STAGES[-1].get("final_health"), "| 允许的最大位移:", STAGES[-1].get("max_displacement_allowed"))
     REPORT["stages"] = STAGES
     cols = fitter.write_csv(OUT / "loss_log.csv")
