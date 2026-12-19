@@ -22,7 +22,7 @@
   },
   "_layers": "分层标注：JSON 文件路径，或直接把标注字典写在这里；null = 不分层。",
   "layers": "my_character/layers.json",
-  "color": {"enabled": true, "fill": "diffuse", "subdivide": 1},
+  "color": {"enabled": true, "fill": "diffuse", "subdivide": 1, "mirror": true},
   "image_canvas_h": 400,
   "bg_tolerance": 18,
   "device": {"prefer": "auto", "gpu_index": null, "gpu_preset": false, "backward_per_view": "auto"},

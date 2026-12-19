@@ -93,7 +93,7 @@ python charrecon_pipeline.py configs/sheet.example.json
 | `sheet.path`、`sheet.views`、`sheet.ignore_boxes` | 设定表、每个人物的视角、要抹掉的矩形 | `SHEET`、`SHEET_VIEWS`、`SHEET_IGNORE_BOXES` |
 | `images` | 视图名 → 图片 | `IMAGES` |
 | `layers` | 分层标注：JSON 路径或直接写字典，`null` = 不分层 | `LAYERS` |
-| `color.enabled`、`color.fill`、`color.subdivide` | 上色开关、填充方式、取色前细分次数 | `COLORIZE`、`COLOR_FILL`、`COLOR_SUBDIVIDE` |
+| `color.enabled`、`color.fill`、`color.subdivide`、`color.mirror` | 上色开关、填充方式、取色前细分次数、是否用对侧镜像补缺的一侧 | `COLORIZE`、`COLOR_FILL`、`COLOR_SUBDIVIDE` |
 | `image_canvas_h`、`bg_tolerance` | 图片统一缩放到的图高、抠背景容差 | `IMAGE_CANVAS_H`、`BG_TOLERANCE` |
 | `manifest` | `data = user` 时的清单路径 | `USER_MANIFEST` |
 | `device.prefer`、`gpu_index`、`gpu_preset`、`backward_per_view` | 计算设备 | `DEVICE` 等 |
@@ -198,6 +198,12 @@ LAYERS = {                       # 或者 CHARRECON_LAYERS=标注.json
 
 没有任何视图正对着看到的面是**填充**，不是观测，`metrics.json` 的 `color.filled_fraction` 给出这部分顶点的比例。`COLOR_FILL` 选择填法：
 `"diffuse"`（默认）沿网格表面把附近已上色的颜色延伸过去；`"project"` 把最正对的那张图穿透过去（只有正面图时，脸会印到后脑勺上）。
+
+**线稿的描边**：轮廓处的像素是黑色描边。取色前会把前景向内收缩（图高的 0.6%，至少 2 像素），填充的起点只用足够正对相机的顶点，
+并且先用灰度闭运算抹掉细的暗线，否则贴着轮廓的描边色会被延伸到整片没看到的区域（表现为后脑勺或腿侧一大块黑）。
+
+**左右对称**（`color.mirror`，默认开）：某个方向 60° 内没有真实视图时，用对侧视图的镜像上色，例如只有左侧面图时右侧用它的镜像。
+这是假设不是观测，`metrics.json` 的 `color.mirrored_fraction` 给出这部分顶点的比例；角色左右不对称时请关掉。
 
 **只用来取颜色的视图**：有些图不能参与形状重建（例如没画头的背面服装图，或另一套服装里只有头部可用），可以只拿来上色：
 
