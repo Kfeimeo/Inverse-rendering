@@ -2454,6 +2454,10 @@ def rasterize_layers(spec: dict, images: dict, out_dir, aux_images=None, bg_tol:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     out, info = {}, {}
+    spec = dict(spec)
+    k = float(spec.pop("scale", 1.0))                    # 标注是在低分辨率图上画的：所有像素量乘以 k
+    spec = {vid: v for vid, v in spec.items() if not str(vid).startswith("_")}
+    sc = lambda polys: [[[x * k, y * k] for x, y in poly] for poly in polys]
     unknown = set(spec) - set(images)
     if unknown:
         raise ValueError(f"分层标注里的视图 {sorted(unknown)} 不在输入图片 {sorted(images)} 中")
@@ -2464,9 +2468,9 @@ def rasterize_layers(spec: dict, images: dict, out_dir, aux_images=None, bg_tol:
             lay = {}
             for name, d in spec[vid].items():
                 inc = d.get("include", "all")
-                m = np.ones(size[::-1], bool) if inc == "all" else _polys_to_mask(inc, size)
+                m = np.ones(size[::-1], bool) if inc == "all" else _polys_to_mask(sc(inc), size)
                 if d.get("exclude"):
-                    m &= ~_polys_to_mask(d["exclude"], size)
+                    m &= ~_polys_to_mask(sc(d["exclude"]), size)
                 if d.get("limit_to_image"):
                     L = d["limit_to_image"]
                     src = L["image"]
@@ -2476,14 +2480,14 @@ def rasterize_layers(spec: dict, images: dict, out_dir, aux_images=None, bg_tol:
                     aux = auto_mask(np.asarray(Image.open(src).convert("RGBA"), np.uint8), bg_tol)[0] > 0.5
                     if L.get("mirror"):                  # 例如用右侧面图去约束左侧面视图
                         aux = aux[:, ::-1]
-                    pl, inf = _register_aux_mask(aux, tgt, int(L.get("search", 14)))
-                    g = int(L.get("grow_px", 2))
+                    pl, inf = _register_aux_mask(aux, tgt, int(round(L.get("search", 14) * k)))
+                    g = int(round(L.get("grow_px", 2) * k))
                     if g > 0:
                         pl = ndi.binary_dilation(pl, iterations=g)
-                    r0 = int(L.get("below_row", inf["top_row"]))
+                    r0 = int(round(L["below_row"] * k)) if "below_row" in L else int(inf["top_row"])
                     lim = np.ones_like(m); lim[r0:] = pl[r0:]
                     m &= lim
-                    info[f"{vid}/{name}"] = {**inf, "image": str(src), "below_row": r0, "grow_px": g, "mirror": bool(L.get("mirror"))}
+                    info[f"{vid}/{name}"] = {**inf, "scale": k, "image": str(src), "below_row": r0, "grow_px": g, "mirror": bool(L.get("mirror"))}
                 p = out_dir / f"{vid}_layer_{name}.png"
                 Image.fromarray((m * 255).astype(np.uint8), "L").save(p)
                 lay[name] = str(p)

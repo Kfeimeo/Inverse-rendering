@@ -210,6 +210,9 @@ def load_inputs():
                 if name is None: continue
                 if isinstance(name, str): IMAGES[name] = v["path"]
                 else: IMAGES[name.get("id", f"view{v['index']}")] = {**{k: x for k, x in name.items() if k != "id"}, "path": v["path"]}
+        if not LAYERS:
+            msg = "没有分层标注（layers 为空）：只有正面+侧面时，外壳会在每个'正面的竖条 × 侧面的竖条'的交点上都长出一根柱子（多出来的腿/手臂）。线条先验和细化都去不掉它们，需要 layers。"
+            print("⚠", msg); REPORT["warnings"].append(msg)
         if LAYERS:
             IMAGES = cr.rasterize_layers(LAYERS, IMAGES, OUT / "input_layers", aux_images=[v["path"] for v in sv] if DATA == "sheet" else None, bg_tol=BG_TOLERANCE)
             REPORT["layers_aux_registration"] = json.loads((OUT / "input_layers" / "layers_info.json").read_text(encoding="utf-8"))
