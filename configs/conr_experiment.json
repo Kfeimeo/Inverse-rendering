@@ -1,0 +1,38 @@
+{
+  "_comment": "CoNR 3D 模型上的对比实验。没写的项用 conr_experiment.DEFAULT_CONFIG 的默认值。以下划线开头的键是注释。",
+  "out_dir": "outputs/conr_experiment",
+  "data_dir": "data/conr",
+  "data": {
+    "_n_volumes": "下载前几个分卷，每卷 1 GiB；第 1 卷约 150 个模型。",
+    "n_volumes": 1,
+    "_characters": "\"auto\" = 按几何条件自动挑 n_characters 个；也可以写名字列表（名字见输出目录的 candidates.json）。",
+    "characters": "auto",
+    "n_characters": 6,
+    "seed": 0,
+    "one_per_folder": true,
+    "filter": {}
+  },
+  "image_h": 400,
+  "_groups": "视角组 = 用来重建的方位角（度）。0 正面，90 角色左侧，180 背面。",
+  "groups": {
+    "A": [0, 90],
+    "B": [0, 90, 180],
+    "C": [0, 90, 45],
+    "D": [0, 90, 45, 135],
+    "E": [0, 45, 90, 135, 180, 225, 270, 315]
+  },
+  "_holdout": "留出视角 [方位角, 仰角]，只用于评估。",
+  "holdout": [[22.5, 0], [67.5, 0], [112.5, 0], [157.5, 0], [247.5, 0], [30, 30], [210, 30], [120, -20]],
+  "methods": ["mitsuba", "nvdiffrast"],
+  "hull": {"voxel_size": 0.0125, "tolerance_px": 0.0, "round_cross_sections": true, "smooth_taubin_iters": 4},
+  "mitsuba": {
+    "mode": "quick",
+    "overrides": {},
+    "device": {"prefer": "auto"},
+    "_cpu_groups": "Mitsuba 的 GPU 后端不可用、回退到 CPU 时，只对这些组运行（否则太慢）；null = 全部。",
+    "cpu_groups": ["A", "D"]
+  },
+  "nvdiffrast": {"iters_global": 60, "iters_refine": 400, "lr": 0.0015, "lambda": 19.0, "max_displacement_voxels": 1.5},
+  "metrics": {"far_threshold": 0.03, "gt_points": 600000, "recon_points": 100000},
+  "save_meshes": true
+}

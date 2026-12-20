@@ -4,3 +4,4 @@ __pycache__/
 outputs/
 *.zip
 my_character/
+data/

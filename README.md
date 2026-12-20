@@ -287,6 +287,31 @@ CHARRECON_DATA=images CHARRECON_IMAGES=my_character/images.json jupyter nbconver
 Notebook 第 6.0 节也会内嵌显示细化模型（Jupyter 和 Colab 都可以）。`examples/viewer.sample.html` 是合成样例的查看器，可以先打开看效果。
 其他软件（Blender 等）请导入 `model.glb` 或 `refined.ply`。
 
+## CoNR 对比实验（视角数量 × 两种可微渲染）
+
+`conr_experiment.ipynb`（为 Colab 写的，自带克隆仓库和安装依赖）在 [CoNR 数据集](https://github.com/P2Oileen/CoNR_Dataset)
+的 MMD 角色模型上回答两个问题：**要几个视角才不出现多余的"幻影"几何**，以及 **Mitsuba（光线追踪）与 nvdiffrast（光栅化）哪个拟合得更好、更快**。
+
+| 文件 | 内容 |
+|---|---|
+| `conr_experiment.ipynb` | 只调用函数：`configure → preflight → prepare_data → run → summarize → pack_results` |
+| `configs/conr_experiment.json` | 角色数量、视角组、留出视角、两种方法的参数 |
+| `conr_experiment.py` | 实验编排、指标、汇总图表；每个算例单独落盘，可断点续跑 |
+| `conr_data.py` | 下载分卷、只解出模型文件、PMX/PMD 读取、筛选"站姿干净、无披风长裙"的角色、CPU 轮廓光栅化 |
+| `raster_fit.py` | nvdiffrast 版轮廓拟合（与 Mitsuba 版同样的损失、阶段、Large Steps 参数化和位移上限） |
+
+流程：读入模型并归一化 → 用 CPU 光栅化生成各角度的真值遮罩 → 每个视角组做可视外壳和粗模 → 两种方法各自细化 →
+在**留出视角**上算 IoU，并对真值外表面点云算 Chamfer 距离、幻影比例（重建表面离真值超过身高 3% 的部分）。
+真值遮罩和所有评估都用同一个 CPU 光栅化器，不偏向任何一种被比较的渲染器。
+
+也可以不用 Notebook：`python conr_experiment.py configs/conr_experiment.json`。
+
+注意：
+- 数据集仅供研究使用，各模型有自己的使用条款；**不要把模型文件或渲染图提交到公开仓库**（`data/`、`outputs/` 都不要提交）。
+- `raster_fit.py` 需要 NVIDIA GPU，在没有 GPU 的环境里写成；其余部分（数据、外壳、Mitsuba 拟合、指标、汇总）在 CPU 上用真实模型跑通过。
+  `preflight()` 会先自检 nvdiffrast 的成像方向和梯度，不通过会直接报错。
+- Mitsuba 的 GPU 后端不可用时会回退到 CPU，并且只跑 `mitsuba.cpu_groups` 里的视角组。
+
 ## 准备自己的数据
 
 1. 每个视图一张图。必需的几何输入是**轮廓遮罩**：同尺寸灰度 PNG（白 = 角色），或带透明通道的 PNG。
