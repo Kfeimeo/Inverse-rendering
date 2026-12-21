@@ -63,14 +63,15 @@ METHOD_ORDER = ["hull", "coarse", "mitsuba", "nvdiffrast"]
 # --------------------------------------------------------------------------------------
 def install_dependencies(quiet=True):
     """安装依赖（Colab 自带 torch / numpy / scipy / matplotlib）。已装好的包 pip 会跳过。"""
-    pkgs = ["mitsuba==3.9.1", "drjit==1.5.0", "cholespy", "trimesh", "scikit-image", "gdown", "ninja",
-            "git+https://github.com/NVlabs/nvdiffrast.git"]
+    # nvdiffrast 0.4 起在安装时编译 CUDA 扩展，必须用 --no-build-isolation 才能找到已装好的 PyTorch（官方安装说明）
+    pkgs = ["mitsuba==3.9.1", "drjit==1.5.0", "cholespy", "trimesh", "scikit-image", "gdown", "setuptools", "wheel", "ninja",
+            "git+https://github.com/NVlabs/nvdiffrast.git --no-build-isolation"]
     for p in pkgs:
-        r = subprocess.run([sys.executable, "-m", "pip", "install"] + (["-q"] if quiet else []) + [p],
+        r = subprocess.run([sys.executable, "-m", "pip", "install"] + (["-q"] if quiet else []) + p.split(),
                            capture_output=True, text=True)
         print(("✔ " if r.returncode == 0 else "✘ ") + p)
         if r.returncode != 0:
-            print(r.stdout[-1500:], r.stderr[-1500:])
+            print(r.stdout[-3000:], r.stderr[-3000:])
             if "==" in p:                                  # 固定版本装不上（Python 版本不匹配等）：退而装最新版
                 r2 = subprocess.run([sys.executable, "-m", "pip", "install", "-q", p.split("==")[0]], capture_output=True, text=True)
                 print(("✔ " if r2.returncode == 0 else "✘ ") + p.split("==")[0] + "（未固定版本）")
