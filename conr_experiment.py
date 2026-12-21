@@ -592,8 +592,10 @@ def summarize():
     try:
         _summary_figure(agg, groups, methods)
         _loss_figure(ok)
-        for j, c in enumerate(sorted({r["character"] for r in ok})):
-            _gallery(c, j, groups, methods)
+        order = [c["name"] for c in json.loads((OUT / "selected.json").read_text(encoding="utf-8"))]
+        for j, c in enumerate(order):                      # 编号与 candidates.png / characters_index.txt 一致
+            if any(r["character"] == c for r in ok):
+                _gallery(c, j, groups, methods)
     except Exception as e:
         _record_error("summarize/figures", e)
     return agg
@@ -628,7 +630,8 @@ def _loss_figure(ok):
     chars = sorted({r["character"] for r in ok})
     if not chars:
         return
-    c = chars[0]
+    order = [x["name"] for x in json.loads((OUT / "selected.json").read_text(encoding="utf-8"))]
+    c = next((x for x in order if x in chars), chars[0])
     groups = list(CFG["groups"])
     fig, axes = plt.subplots(1, len(groups), figsize=(3.4 * len(groups), 3.2), squeeze=False)
     for ax, g in zip(axes[0], groups):
