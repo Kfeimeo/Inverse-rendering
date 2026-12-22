@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>分层标注工具</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font: 13px/1.45 system-ui, "Microsoft YaHei", sans-serif; color: #1d2430; }
+  body { display: flex; background: #eef0f3; }
+  aside { width: 310px; flex: none; background: #fff; border-right: 1px solid #d5d9e0; overflow-y: auto; padding: 12px 14px 20px; }
+  main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #stage { flex: 1; position: relative; overflow: hidden; background: #8a8f98
+           linear-gradient(45deg, #7d828b 25%, transparent 25%, transparent 75%, #7d828b 75%) 0 0 / 20px 20px; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
+  #status { flex: none; padding: 5px 12px; background: #fff; border-top: 1px solid #d5d9e0; color: #4a5361; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  h1 { font-size: 16px; margin: 0 0 10px; }
+  h2 { font-size: 12px; margin: 16px 0 6px; color: #5b6472; text-transform: none; letter-spacing: .02em; border-top: 1px solid #e5e8ed; padding-top: 10px; }
+  button, input[type=text], input[type=number] { font: inherit; }
+  button { padding: 4px 9px; border: 1px solid #b9c0cb; background: #f6f7f9; border-radius: 5px; cursor: pointer; }
+  button:hover { background: #e9ecf1; }
+  button.primary { background: #2456c9; border-color: #2456c9; color: #fff; }
+  button.primary:hover { background: #1d47a8; }
+  .row { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+  .item { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 5px; cursor: pointer; border: 1px solid transparent; }
+  .item:hover { background: #f1f3f6; }
+  .item.on { background: #e4ecfd; border-color: #9fb8f1; }
+  .item .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .meta { color: #7a8391; font-size: 11px; }
+  .item .x { border: none; background: none; padding: 0 4px; color: #7a8391; }
+  .item .x:hover { color: #c0262d; background: none; }
+  .sw { width: 13px; height: 13px; border-radius: 3px; flex: none; }
+  .tools label { display: block; padding: 3px 0; cursor: pointer; }
+  kbd { font: 11px ui-monospace, Consolas, monospace; background: #eef0f3; border: 1px solid #cfd4dc; border-radius: 3px; padding: 0 4px; }
+  .help { color: #5b6472; font-size: 12px; }
+  .help p { margin: 4px 0; }
+  .warn { color: #a15c00; }
+  input[type=number] { width: 70px; padding: 2px 4px; }
+  #empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 15px; text-align: center; pointer-events: none; text-shadow: 0 1px 2px #0008; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>分层标注工具</h1>
+
+  <h2 style="border:none;padding-top:0;margin-top:0">1. 视图图片</h2>
+  <div class="row"><input type="file" id="imgs" multiple accept="image/*"></div>
+  <div id="viewList"></div>
+  <div class="help"><p>载入拆分后的人物图（输出目录 <code>input_sheet/view_N.png</code>）。<b>双击名字改名</b>，名字要和配置里的视图 id 一致（如 <code>front</code>、<code>side</code>）。</p></div>
+
+  <h2>2. 层</h2>
+  <div id="layerList"></div>
+  <div class="row"><button id="addLayer">+ 新建层</button><label><input type="checkbox" id="showOthers" checked> 显示其他层</label></div>
+  <div class="row"><label><input type="checkbox" id="allBox"> 当前层在当前视图用<b>整张轮廓</b></label></div>
+
+  <h2>3. 工具</h2>
+  <div class="tools">
+    <label><input type="radio" name="tool" value="include" checked> 画<b>包含</b>区域 <kbd>I</kbd></label>
+    <label><input type="radio" name="tool" value="exclude"> 画<b>排除</b>区域 <kbd>E</kbd></label>
+    <label><input type="radio" name="tool" value="edit"> 编辑：拖顶点 / 选中后删除 <kbd>V</kbd></label>
+  </div>
+  <div class="row"><button id="undo">撤销 <kbd>Ctrl+Z</kbd></button><button id="fit">适应窗口 <kbd>F</kbd></button></div>
+
+  <h2>4. 导入 / 导出</h2>
+  <div class="row">scale <input type="number" id="scale" value="1" min="0.01" step="0.01" title="标注坐标乘以这个系数才是图片像素。在当前图上直接画就保持 1。"></div>
+  <div class="row"><button id="importBtn">导入 layers.json</button><input type="file" id="importFile" accept=".json,application/json" hidden>
+    <button id="export" class="primary">导出 layers.json</button></div>
+  <div id="msg" class="help"></div>
+
+  <h2>操作说明</h2>
+  <div class="help">
+    <p>单击加点；<b>双击</b>、<kbd>Enter</kbd> 或点回第一个点闭合。<kbd>Backspace</kbd> / 右键撤回一个点，<kbd>Esc</kbd> 放弃当前多边形。</p>
+    <p>滚轮缩放；按住 <kbd>空格</kbd> 或鼠标中键拖动平移。</p>
+    <p>多边形<b>不用沿边描</b>：只要把这个部件整个圈进去即可，被挡住的部分也要圈上，层与层可以重叠。区域之外的边界由人物轮廓自己决定。</p>
+    <p>某层在某个视图里什么都没标 = 那个视图不限制这一层。</p>
+  </div>
+</aside>
+<main>
+  <div id="stage"><canvas id="cv"></canvas><div id="empty">先在左侧载入视图图片</div></div>
+  <div id="status">就绪</div>
+</main>
+
+<script>
+"use strict";
+const PALETTE = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4", "#00a3c4", "#d6259f", "#7a9a01", "#9a6324", "#2f8f83"];
+const S = { views: [], layers: [], scale: 1, extraTop: {}, v: 0, l: 0, tool: "include", draft: null, sel: null,
+            zoom: 1, pan: [0, 0], showOthers: true, mouse: null, drag: null, space: false, history: [], dirty: false };
+const $ = id => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d");
+
+// ---------- 数据 ----------
+const view = () => S.views[S.v];
+const layer = () => S.layers[S.l];
+function entry(L, vname, create) {
+  if (!L.data[vname] && create) L.data[vname] = { all: false, include: [], exclude: [], extra: {} };
+  return L.data[vname];
+}
+function prune(L, vname) {
+  const d = L.data[vname];
+  if (d && !d.all && !d.include.length && !d.exclude.length && !Object.keys(d.extra).length) delete L.data[vname];
+}
+function snapshot() {
+  S.history.push(JSON.stringify(S.layers.map(L => ({ name: L.name, color: L.color, data: L.data }))));
+  if (S.history.length > 100) S.history.shift();
+  S.dirty = true;
+}
+function undo() {
+  if (S.draft) { S.draft = null; draw(); return; }
+  const h = S.history.pop();
+  if (!h) return;
+  S.layers = JSON.parse(h); S.l = Math.min(S.l, Math.max(0, S.layers.length - 1)); S.sel = null;
+  refresh();
+}
+function addLayer(name) {
+  S.layers.push({ name, color: PALETTE[S.layers.length % PALETTE.length], data: {} });
+  return S.layers.length - 1;
+}
+function uniqueName(base, taken) {
+  let n = base, i = 2;
+  while (taken.includes(n)) n = base + "_" + i++;
+  return n;
+}
+
+// ---------- 坐标 ----------
+const toImg = (x, y) => [(x - S.pan[0]) / S.zoom, (y - S.pan[1]) / S.zoom];
+const toScr = p => [p[0] * S.zoom + S.pan[0], p[1] * S.zoom + S.pan[1]];
+function fit() {
+  const v = view(); if (!v || !v.w) return;
+  const r = cv.getBoundingClientRect();
+  S.zoom = Math.min((r.width - 40) / v.w, (r.height - 40) / v.h);
+  S.pan = [(r.width - v.w * S.zoom) / 2, (r.height - v.h * S.zoom) / 2];
+  draw();
+}
+function inPoly(p, poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
+  }
+  return c;
+}
+
+// ---------- 绘制 ----------
+function resize() {
+  const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  draw();
+}
+function path(poly) {
+  ctx.beginPath();
+  poly.forEach((p, i) => { const s = toScr(p); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); });
+  ctx.closePath();
+}
+function drawLayer(L, active) {
+  const v = view(), d = L.data[v.name];
+  if (!d) return;
+  ctx.lineJoin = "round";
+  for (const kind of ["include", "exclude"]) {
+    d[kind].forEach((poly, i) => {
+      const sel = active && S.sel && S.sel.kind === kind && S.sel.i === i;
+      path(poly);
+      ctx.globalAlpha = active ? (kind === "include" ? 0.28 : 0.45) : 0.10;
+      ctx.fillStyle = kind === "include" ? L.color : "#101418";
+      ctx.fill();
+      ctx.globalAlpha = active ? 1 : 0.55;
+      ctx.lineWidth = sel ? 3 : (active ? 2 : 1);
+      ctx.setLineDash(kind === "exclude" ? [6, 4] : []);
+      ctx.strokeStyle = L.color;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (active && S.tool === "edit") {
+        ctx.fillStyle = "#fff";
+        for (const p of poly) { const s = toScr(p); ctx.beginPath(); ctx.arc(s[0], s[1], sel ? 5 : 3.5, 0, 7); ctx.fill(); ctx.stroke(); }
+      }
+    });
+  }
+  ctx.globalAlpha = 1;
+  if (active && d.all && !d.include.length && v.w) {       // 整张轮廓：画一圈边框提示
+    const a = toScr([0, 0]), b = toScr([v.w, v.h]);
+    ctx.strokeStyle = L.color; ctx.lineWidth = 3; ctx.setLineDash([2, 6]);
+    ctx.strokeRect(a[0] + 2, a[1] + 2, b[0] - a[0] - 4, b[1] - a[1] - 4); ctx.setLineDash([]);
+  }
+}
+function draw() {
+  const r = cv.getBoundingClientRect();
+  ctx.clearRect(0, 0, r.width, r.height);
+  const v = view();
+  $("empty").style.display = v ? "none" : "flex";
+  if (!v) return;
+  if (v.img) {
+    ctx.imageSmoothingEnabled = S.zoom < 3;
+    ctx.fillStyle = "#fff"; ctx.fillRect(S.pan[0], S.pan[1], v.w * S.zoom, v.h * S.zoom);
+    ctx.drawImage(v.img, S.pan[0], S.pan[1], v.w * S.zoom, v.h * S.zoom);
+  } else {
+    ctx.fillStyle = "#fff"; ctx.font = "15px system-ui"; ctx.textAlign = "center";
+    ctx.fillText("视图“" + v.name + "”还没有图片：用左上角的按钮载入，再把图片改成这个名字", r.width / 2, 40);
+    ctx.textAlign = "start";
+  }
+  if (S.showOthers) S.layers.forEach((L, i) => { if (i !== S.l) drawLayer(L, false); });
+  if (layer()) drawLayer(layer(), true);
+  if (S.draft) {
+    const L = layer(), pts = S.draft.pts.map(toScr);
+    ctx.strokeStyle = L.color; ctx.lineWidth = 2; ctx.setLineDash(S.draft.kind === "exclude" ? [6, 4] : []);
+    ctx.beginPath();
+    pts.forEach((s, i) => i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]));
+    if (S.mouse) ctx.lineTo(S.mouse[0], S.mouse[1]);
+    ctx.stroke(); ctx.setLineDash([]);
+    pts.forEach((s, i) => { ctx.beginPath(); ctx.arc(s[0], s[1], i ? 3.5 : 6, 0, 7); ctx.fillStyle = i ? "#fff" : L.color; ctx.fill(); ctx.stroke(); });
+  }
+}
+
+// ---------- 侧栏 ----------
+function countPolys(L, vname) { const d = L.data[vname]; return d ? d.include.length + d.exclude.length : 0; }
+function refresh() {
+  const vl = $("viewList"); vl.innerHTML = "";
+  S.views.forEach((v, i) => {
+    const el = document.createElement("div"); el.className = "item" + (i === S.v ? " on" : "");
+    el.innerHTML = `<span class="name"></span><span class="meta"></span><button class="x" title="移除这个视图（标注一并删除）">✕</button>`;
+    el.querySelector(".name").textContent = v.name;
+    el.querySelector(".meta").textContent = v.img ? `${v.w}×${v.h}` : "无图片";
+    if (!v.img) el.querySelector(".meta").classList.add("warn");
+    el.onclick = () => { S.v = i; S.draft = null; S.sel = null; refresh(); fit(); };
+    el.ondblclick = () => renameView(i);
+    el.querySelector(".x").onclick = e => { e.stopPropagation(); removeView(i); };
+    vl.appendChild(el);
+  });
+  const ll = $("layerList"); ll.innerHTML = "";
+  S.layers.forEach((L, i) => {
+    const el = document.createElement("div"); el.className = "item" + (i === S.l ? " on" : "");
+    el.innerHTML = `<span class="sw"></span><span class="name"></span><span class="meta"></span><button class="x" title="删除这一层">✕</button>`;
+    el.querySelector(".sw").style.background = L.color;
+    el.querySelector(".name").textContent = L.name;
+    const v = view(), d = v && L.data[v.name];
+    el.querySelector(".meta").textContent = !d ? "未标" : (d.include.length ? `${d.include.length} 包含` : "整张") + (d.exclude.length ? ` −${d.exclude.length}` : "");
+    el.onclick = () => { S.l = i; S.draft = null; S.sel = null; refresh(); };
+    el.ondblclick = () => renameLayer(i);
+    el.querySelector(".x").onclick = e => { e.stopPropagation(); if (confirm(`删除层“${L.name}”及其全部标注？`)) { snapshot(); S.layers.splice(i, 1); S.l = Math.max(0, Math.min(S.l, S.layers.length - 1)); refresh(); } };
+    ll.appendChild(el);
+  });
+  const v = view(), L = layer(), d = v && L && L.data[v.name];
+  $("allBox").checked = !!(d && !d.include.length);
+  $("allBox").disabled = !(v && L);
+  $("scale").value = S.scale;
+  document.querySelectorAll("input[name=tool]").forEach(r => r.checked = r.value === S.tool);
+  cv.style.cursor = S.tool === "edit" ? "default" : "crosshair";
+  draw();
+}
+function renameView(i) {
+  const v = S.views[i], n = (prompt("视图名（要和配置里的视图 id 一致）", v.name) || "").trim();
+  if (!n || n === v.name) return;
+  const other = S.views.findIndex(x => x.name === n);
+  if (other >= 0 && S.views[other].img) { alert("已有同名视图"); return; }
+  snapshot();
+  if (other >= 0) {                                     // 目标是导入时建的"无图片"视图：把图片并过去，保留它的标注
+    S.layers.forEach(L => { delete L.data[v.name]; });
+    S.views[other].img = v.img; S.views[other].w = v.w; S.views[other].h = v.h;
+    S.views.splice(i, 1); S.v = S.views.findIndex(x => x.name === n);
+  } else {
+    S.layers.forEach(L => { if (L.data[v.name]) { L.data[n] = L.data[v.name]; delete L.data[v.name]; } });
+    v.name = n;
+  }
+  refresh(); fit();
+}
+function removeView(i) {
+  const v = S.views[i];
+  if (!confirm(`移除视图“${v.name}”及其标注？`)) return;
+  snapshot();
+  S.layers.forEach(L => delete L.data[v.name]);
+  S.views.splice(i, 1); S.v = Math.max(0, Math.min(S.v, S.views.length - 1));
+  refresh(); fit();
+}
+function renameLayer(i) {
+  const L = S.layers[i], n = (prompt("层的名字（英文、数字、下划线）", L.name) || "").trim();
+  if (!n || n === L.name) return;
+  if (S.layers.some(x => x.name === n)) { alert("已有同名的层"); return; }
+  snapshot(); L.name = n; refresh();
+}
+function say(t, warn) { $("msg").textContent = t; $("msg").className = "help" + (warn ? " warn" : ""); }
+
+// ---------- 交互 ----------
+function finishDraft() {
+  const dft = S.draft; if (!dft) return;
+  if (dft.pts.length < 3) { say("至少要 3 个点", true); return; }
+  snapshot();
+  const d = entry(layer(), view().name, true);
+  d[dft.kind].push(dft.pts);
+  if (dft.kind === "include") d.all = false;
+  S.draft = null; refresh();
+}
+function hit(x, y) {                                      // 编辑模式：先找顶点，再找多边形
+  const d = layer() && view() && layer().data[view().name];
+  if (!d) return null;
+  for (const kind of ["include", "exclude"])
+    for (let i = d[kind].length - 1; i >= 0; i--)
+      for (let k = 0; k < d[kind][i].length; k++) {
+        const s = toScr(d[kind][i][k]);
+        if (Math.hypot(s[0] - x, s[1] - y) < 8) return { kind, i, k };
+      }
+  const p = toImg(x, y);
+  for (const kind of ["exclude", "include"])
+    for (let i = d[kind].length - 1; i >= 0; i--) if (inPoly(p, d[kind][i])) return { kind, i, k: -1 };
+  return null;
+}
+const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+cv.addEventListener("mousedown", e => {
+  const [x, y] = pos(e);
+  if (e.button === 1 || (e.button === 0 && S.space)) { S.drag = { type: "pan", x, y, pan: S.pan.slice() }; e.preventDefault(); return; }
+  if (e.button !== 0 || !view() || !view().w) return;
+  if (!layer()) { say("先新建一个层", true); return; }
+  if (S.tool === "edit") {
+    const h = hit(x, y); S.sel = h;
+    if (h && h.k >= 0) { snapshot(); S.drag = { type: "vertex", h }; }
+    else if (h) { snapshot(); S.drag = { type: "poly", h, last: toImg(x, y) }; }
+    draw(); return;
+  }
+  if (e.detail > 1) return;                               // 双击的第二下由 dblclick 处理
+  const p = toImg(x, y);
+  if (!S.draft) S.draft = { kind: S.tool, pts: [] };
+  if (S.draft.pts.length >= 3) { const s = toScr(S.draft.pts[0]); if (Math.hypot(s[0] - x, s[1] - y) < 9) { finishDraft(); return; } }
+  S.draft.pts.push(p); draw();
+});
+cv.addEventListener("dblclick", e => { if (S.draft) { e.preventDefault(); finishDraft(); } });
+cv.addEventListener("contextmenu", e => { e.preventDefault(); if (S.draft) { S.draft.pts.pop(); if (!S.draft.pts.length) S.draft = null; draw(); } });
+window.addEventListener("mousemove", e => {
+  const [x, y] = pos(e); S.mouse = [x, y];
+  if (S.drag) {
+    if (S.drag.type === "pan") S.pan = [S.drag.pan[0] + x - S.drag.x, S.drag.pan[1] + y - S.drag.y];
+    else {
+      const d = layer().data[view().name], h = S.drag.h, p = toImg(x, y);
+      if (S.drag.type === "vertex") d[h.kind][h.i][h.k] = p;
+      else { const dx = p[0] - S.drag.last[0], dy = p[1] - S.drag.last[1]; d[h.kind][h.i] = d[h.kind][h.i].map(q => [q[0] + dx, q[1] + dy]); S.drag.last = p; }
+    }
+  }
+  const v = view();
+  if (v && v.w) { const p = toImg(x, y); $("status").textContent = `${v.name}  x=${p[0].toFixed(0)}  y=${p[1].toFixed(0)}   缩放 ${(S.zoom * 100).toFixed(0)}%` + (S.draft ? `   正在画${S.draft.kind === "include" ? "包含" : "排除"}区域：${S.draft.pts.length} 个点` : ""); }
+  if (S.drag || S.draft) draw();
+});
+window.addEventListener("mouseup", () => { if (S.drag && S.drag.type !== "pan") refresh(); S.drag = null; });
+cv.addEventListener("wheel", e => {
+  e.preventDefault();
+  const [x, y] = pos(e), p = toImg(x, y), z = Math.min(40, Math.max(0.05, S.zoom * Math.exp(-e.deltaY * 0.0015)));
+  S.zoom = z; S.pan = [x - p[0] * z, y - p[1] * z]; draw();
+}, { passive: false });
+window.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" && e.target.type !== "radio" && e.target.type !== "checkbox") return;
+  if (e.code === "Space") { S.space = true; cv.style.cursor = "grab"; e.preventDefault(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { undo(); e.preventDefault(); return; }
+  if (e.key === "Enter") finishDraft();
+  else if (e.key === "Escape") { S.draft = null; S.sel = null; draw(); }
+  else if (e.key === "Backspace" && S.draft) { S.draft.pts.pop(); if (!S.draft.pts.length) S.draft = null; draw(); e.preventDefault(); }
+  else if ((e.key === "Delete" || e.key === "Backspace") && S.sel && S.tool === "edit") {
+    snapshot(); const d = layer().data[view().name]; d[S.sel.kind].splice(S.sel.i, 1); prune(layer(), view().name); S.sel = null; refresh(); e.preventDefault();
+  }
+  else if (e.key.toLowerCase() === "i") { S.tool = "include"; S.draft = null; refresh(); }
+  else if (e.key.toLowerCase() === "e") { S.tool = "exclude"; S.draft = null; refresh(); }
+  else if (e.key.toLowerCase() === "v") { S.tool = "edit"; S.draft = null; refresh(); }
+  else if (e.key.toLowerCase() === "f") fit();
+});
+window.addEventListener("keyup", e => { if (e.code === "Space") { S.space = false; cv.style.cursor = S.tool === "edit" ? "default" : "crosshair"; } });
+window.addEventListener("resize", resize);
+window.addEventListener("beforeunload", e => { if (S.dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+document.querySelectorAll("input[name=tool]").forEach(r => r.onchange = () => { S.tool = r.value; S.draft = null; S.sel = null; refresh(); });
+$("showOthers").onchange = e => { S.showOthers = e.target.checked; draw(); };
+$("undo").onclick = undo;
+$("fit").onclick = fit;
+$("scale").onchange = e => { const k = parseFloat(e.target.value); if (k > 0) { S.scale = k; S.dirty = true; } refresh(); };
+$("addLayer").onclick = () => {
+  const n = (prompt("层的名字（如 body、hair、cape、arms）", "") || "").trim();
+  if (!n) return;
+  if (S.layers.some(x => x.name === n)) { alert("已有同名的层"); return; }
+  snapshot(); S.l = addLayer(n); refresh();
+};
+$("allBox").onchange = e => {
+  const L = layer(), v = view(); if (!L || !v) return;
+  const d = entry(L, v.name, true);
+  if (e.target.checked) {
+    if (d.include.length && !confirm("会删除这一层在当前视图里的包含区域，继续？")) { refresh(); return; }
+    snapshot(); d.include = []; d.all = true;
+  } else { snapshot(); d.all = false; prune(L, v.name); if (L.data[v.name] && !d.include.length) say("还有排除区域或附加设置，这一层在当前视图仍按整张轮廓处理", true); }
+  refresh();
+};
+
+// ---------- 图片 ----------
+$("imgs").onchange = async e => {
+  for (const f of e.target.files) {
+    const img = new Image();
+    img.src = URL.createObjectURL(f);
+    try { await img.decode(); } catch (err) { say(`无法读取 ${f.name}`, true); continue; }
+    const base = f.name.replace(/\.[^.]+$/, "");
+    const slot = S.views.find(v => !v.img && v.name === base);
+    if (slot) { slot.img = img; slot.w = img.naturalWidth; slot.h = img.naturalHeight; }
+    else S.views.push({ name: uniqueName(base, S.views.map(v => v.name)), img, w: img.naturalWidth, h: img.naturalHeight });
+  }
+  e.target.value = "";
+  if (S.v >= S.views.length) S.v = 0;
+  refresh(); fit();
+};
+
+// ---------- 导入 / 导出 ----------
+function exportObject() {
+  const out = {};
+  if (S.scale !== 1) out.scale = S.scale;
+  Object.assign(out, S.extraTop);
+  const r = p => [Math.round(p[0] / S.scale * 10) / 10, Math.round(p[1] / S.scale * 10) / 10];
+  for (const v of S.views) {
+    const o = {};
+    for (const L of S.layers) {
+      const d = L.data[v.name]; if (!d) continue;
+      const item = { include: d.include.length ? d.include.map(poly => poly.map(r)) : "all" };
+      if (d.exclude.length) item.exclude = d.exclude.map(poly => poly.map(r));
+      Object.assign(item, d.extra);
+      o[L.name] = item;
+    }
+    if (Object.keys(o).length) out[v.name] = o;
+  }
+  return out;
+}
+function importObject(obj) {
+  snapshot();
+  S.scale = typeof obj.scale === "number" && obj.scale > 0 ? obj.scale : 1;
+  S.extraTop = {};
+  const s = p => [p[0] * S.scale, p[1] * S.scale];
+  for (const [vname, spec] of Object.entries(obj)) {
+    if (vname === "scale") continue;
+    if (vname.startsWith("_") || typeof spec !== "object" || spec === null) { S.extraTop[vname] = spec; continue; }
+    if (!S.views.some(v => v.name === vname)) S.views.push({ name: vname, img: null, w: 0, h: 0 });
+    for (const [lname, d] of Object.entries(spec)) {
+      let li = S.layers.findIndex(L => L.name === lname);
+      if (li < 0) li = addLayer(lname);
+      const { include, exclude, ...extra } = d;
+      S.layers[li].data[vname] = { all: include === "all" || include === undefined, include: Array.isArray(include) ? include.map(poly => poly.map(s)) : [],
+                                   exclude: (exclude || []).map(poly => poly.map(s)), extra };
+    }
+  }
+  S.v = Math.min(S.v, S.views.length - 1); S.l = Math.min(S.l, S.layers.length - 1);
+  refresh(); fit();
+}
+$("importBtn").onclick = () => $("importFile").click();
+$("importFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { importObject(JSON.parse(await f.text())); say(`已导入 ${f.name}。没有图片的视图：载入图片后双击改成同名即可对上。`); }
+  catch (err) { say("导入失败：" + err.message, true); }
+  e.target.value = "";
+};
+$("export").onclick = () => {
+  const obj = exportObject();
+  const noImg = S.views.filter(v => !v.img && obj[v.name]).map(v => v.name);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)], { type: "application/json" }));
+  a.download = "layers.json"; a.click();
+  S.dirty = false;
+  say(`已导出：${Object.keys(obj).filter(k => k !== "scale" && !k.startsWith("_")).length} 个视图，${S.layers.length} 层。` + (noImg.length ? `（视图 ${noImg.join("、")} 没有载入图片，按原样导出）` : ""));
+};
+window.__annotator = { S, exportObject, importObject };   // 供自动化测试使用
+
+resize(); refresh();
+</script>
+</body>
+</html>
