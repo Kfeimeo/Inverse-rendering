@@ -8,12 +8,25 @@
     "_views": "表上人物从左到右、先上后下各是什么；不用的填 null。use=color 的只取颜色，不参与形状。",
     "views": [
       null,
-      {"id": "back_body", "azimuth_deg": 180, "use": "color", "align_to": "front"},
+      {
+        "id": "back_body",
+        "azimuth_deg": 180,
+        "use": "color",
+        "align_to": "front"
+      },
       "front",
       "side",
       null,
       null,
-      {"id": "back_head", "azimuth_deg": 180, "use": "color", "color_rows": [0, 105]},
+      {
+        "id": "back_head",
+        "azimuth_deg": 180,
+        "use": "color",
+        "color_rows": [
+          0,
+          105
+        ]
+      },
       null,
       null,
       null
@@ -22,13 +35,37 @@
   },
   "_layers": "分层标注：JSON 文件路径，或直接把标注字典写在这里；null = 不分层。",
   "layers": "my_character/layers.json",
-  "color": {"enabled": true, "fill": "diffuse", "subdivide": 1, "mirror": true},
+  "color": {
+    "enabled": true,
+    "fill": "diffuse",
+    "subdivide": 1,
+    "mirror": true
+  },
   "_line_prior": "只允许在深色线条处出现深度不连续。enabled: false | \"auto\"（线稿检验通过的视图才用）| true（强制）。检验结果见输出目录的 line_check.png。",
-  "line_prior": {"enabled": false, "weight": 0.5, "tau_px": 3.0, "stride": 1, "width_frac": 0.008, "min_contrast": 0.12},
-  "image_canvas_h": 400,
+  "line_prior": {
+    "enabled": true,
+    "weight": 0.5,
+    "tau_px": 3.0,
+    "stride": 1,
+    "width_frac": 0.008,
+    "min_contrast": 0.12
+  },
+  "image_canvas_h": 2000,
   "bg_tolerance": 18,
-  "device": {"prefer": "auto", "gpu_index": null, "gpu_preset": false, "backward_per_view": "auto"},
+  "device": {
+    "prefer": "auto",
+    "gpu_index": null,
+    "gpu_preset": false,
+    "backward_per_view": "auto"
+  },
   "_algo": "算法参数（hull / render / stages / weights …）直接写在顶层，对应 Notebook 第 1 节表格里的 cfg[\"hull\"][...] 等。",
-  "hull": {"voxel_size": 0.0125, "tolerance_px": 2.0},
-  "render": {}
+  "hull": {
+    "voxel_size": 0.0025,
+    "tolerance_px": 1.0,
+    "max_voxels": 25000000
+  },
+  "render": {
+    "spp_train": 128,
+    "sppp": 256
+  }
 }
