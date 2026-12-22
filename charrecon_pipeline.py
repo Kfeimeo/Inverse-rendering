@@ -29,7 +29,9 @@ DEFAULT_RUN_CONFIG = {
     "mode": "quick",                 # "quick"：低分辨率，CPU 约 1~2 分钟；"full"：高质量
     "data": "synthetic",             # "synthetic" | "sheet" | "images" | "user"
     "out_dir": None,                 # None = outputs/<data>_<mode>
-    "sheet": {"path": "my_character/sheet.png", "views": ["front", "side", "back"], "ignore_boxes": []},
+    # crop_rows：只取每个人物图的一段行（如只重建头部）。[起, 止]，都 <= 1 时是占图高的比例，否则是像素行；null = 整张。
+    # 单个视图可以在它自己的字典里写 "rows": [起, 止] 覆盖。
+    "sheet": {"path": "my_character/sheet.png", "views": ["front", "side", "back"], "ignore_boxes": [], "crop_rows": None},
     "images": {"front": "my_character/front.png", "side": "my_character/side.png", "back": "my_character/back.png"},
     "layers": None,                  # None | 标注 JSON 的路径 | 直接写标注字典
     "color": {"enabled": True, "fill": "diffuse", "subdivide": 1, "mirror": True},   # mirror：假设左右对称，缺的一侧用另一侧的镜像上色
@@ -171,6 +173,34 @@ def backend():
     print(json.dumps(REPORT["versions"], indent=1, ensure_ascii=False))
 
 
+def _crop_rows(images, default_rows):
+    """按行裁剪输入图（只重建一部分，例如头部）。每个视图用自己的 "rows"，没有就用 default_rows；都没有则原样返回。"""
+    from PIL import Image
+    out, info = {}, {}
+    for vid, spec in images.items():
+        spec = {"path": spec} if isinstance(spec, (str, Path)) else dict(spec)
+        rows = spec.pop("rows", None) or default_rows
+        if rows:
+            im = Image.open(spec["path"]).convert("RGBA")
+            r0, r1 = [float(x) for x in rows]
+            if r1 <= 1.0:
+                r0, r1 = r0 * im.height, r1 * im.height
+            r0, r1 = max(0, int(round(r0))), min(im.height, int(round(r1)))
+            if r1 - r0 < 8:
+                raise ValueError(f"视图 {vid}: 裁剪行 {rows} 太少（图高 {im.height}）")
+            dst = OUT / "input_crop" / f"{vid}.png"
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            im.crop((0, r0, im.width, r1)).save(dst)
+            spec["path"] = str(dst)
+            info[vid] = [r0, r1]
+        out[vid] = spec if len(spec) > 1 else spec["path"]
+    if info:
+        REPORT["crop_rows"] = info
+        REPORT["assumptions"].append("输入图按行裁剪，只重建其中一段；裁剪处的截面是人为切口，不是真实表面")
+        print("按行裁剪:", info)
+    return out
+
+
 def load_inputs():
     """生成/读取输入并加载清单"""
     global DATA_DIR, IMAGES, MANIFEST, _im, _m, ax, fig, fit_views, g, holdout_views, key, man, name, res_h, s_ign, s_info, st, sv, v, views, x0, x1, y0, y1
@@ -210,6 +240,7 @@ def load_inputs():
                 if name is None: continue
                 if isinstance(name, str): IMAGES[name] = v["path"]
                 else: IMAGES[name.get("id", f"view{v['index']}")] = {**{k: x for k, x in name.items() if k != "id"}, "path": v["path"]}
+        IMAGES = _crop_rows(IMAGES, RUN["sheet"].get("crop_rows") if DATA == "sheet" else None)
         if not LAYERS:
             msg = "没有分层标注（layers 为空）：只有正面+侧面时，外壳会在每个'正面的竖条 × 侧面的竖条'的交点上都长出一根柱子（多出来的腿/手臂）。线条先验和细化都去不掉它们，需要 layers。"
             print("⚠", msg); REPORT["warnings"].append(msg)

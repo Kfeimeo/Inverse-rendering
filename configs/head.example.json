@@ -1,0 +1,20 @@
+{
+  "_comment": "只重建头部：从设定表上取正、左、右、背四个视图，各裁出头部那一段行。路径相对于运行时的当前目录。",
+  "mode": "quick",
+  "data": "sheet",
+  "out_dir": "outputs/my_head",
+  "sheet": {
+    "path": "my_character/sheet.png",
+    "_views": "从左到右、先上后下。front=正面(0°)，side=角色左侧(90°，脸朝画面左)，右侧写 azimuth_deg 270，back=背面(180°)。",
+    "views": [null, null, "front", "side", {"id": "right", "azimuth_deg": 270}, null, "back", null, null, null],
+    "_crop_rows": "[起, 止]，占人物图高度的比例（都 <= 1）或像素行。这里从耳朵尖到下巴；想去掉悬浮的头饰就把起点设在它下面。",
+    "crop_rows": [0.081, 0.25],
+    "ignore_boxes": []
+  },
+  "layers": null,
+  "_color": "左右两侧都有图，所以不需要镜像上色。",
+  "color": {"enabled": true, "fill": "diffuse", "subdivide": 1, "mirror": false},
+  "_image_canvas_h": "头部在原图上有多少像素高，这里就设成它的 1~3 倍；放大太多只会放大手绘误差。",
+  "image_canvas_h": 240,
+  "hull": {"voxel_size": 0.015, "tolerance_px": 3.0}
+}
