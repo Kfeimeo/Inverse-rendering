@@ -757,8 +757,8 @@ def round_cross_sections(occ, grid: Grid, views, mode: str = "local", smooth_vox
     mode="local"（默认）：对每个体素，取它所在的 x 向连续段和 z 向连续段，
         u = 到 x 段中心的距离 / x 段半长，w = 到 z 段中心的距离 / z 段半长，保留 u² + w² <= 1 的体素。
         对矩形截面它就是内切椭圆；对一般形状它只受体素所在的两条线段影响，所以某一层多伸出一缕头发
-        只会在那一缕附近留下小鼓包，不会让整层的椭圆跟着偏移。每条 x 段、z 段的中点始终保留，
-        所以平滑前正/侧轮廓严格不变。
+        只会在那一缕附近留下小鼓包，不会让整层的椭圆跟着偏移。每条 x 段、z 段的中点体素始终保留，
+        所以正/侧轮廓严格不变。
         再把 1 − (u² + w²) 沿高度方向做高斯平滑（smooth_voxels，单位体素；0 = 不平滑），
         让相邻层的截面连贯。平滑只在外壳内部取平均，不会削掉顶部和底部。
     mode="bbox"：旧做法，每层每个连通块收成其包围盒的内切椭圆（逐层独立，表面容易出现波纹）。"""
@@ -781,18 +781,15 @@ def round_cross_sections(occ, grid: Grid, views, mode: str = "local", smooth_vox
     elif mode == "local":
         dx, hx = _run_extent(occ, 0)
         dz, hz = _run_extent(occ, 2)
-        # 以体素为单位量距离：段中点所在的体素距离为 0，段端点的体素距离 < 1，
-        # 这样每条 x 段、z 段的中点体素一定保留（细到 1~2 个体素的发梢也不会被削短）
-        u = np.maximum(np.abs(dx) - 0.5, 0.0) / np.maximum(hx - 0.5, 0.5)
-        w = np.maximum(np.abs(dz) - 0.5, 0.0) / np.maximum(hz - 0.5, 0.5)
-        f = 1.0 - u ** 2 - w ** 2                            # >= 0：在"局部内切椭圆"里
+        f = 1.0 - (dx / hx) ** 2 - (dz / hz) ** 2            # >= 0：在"局部内切椭圆"里
+        keep = occ & ((np.abs(dx) <= 0.5) | (np.abs(dz) <= 0.5))   # 每条 x 段、z 段的中点体素一定保留 -> 轮廓不变
         f[~occ] = 0.0
         if smooth_voxels and smooth_voxels > 0:
             w = occ.astype(np.float32)
             num = ndi.gaussian_filter1d(f, smooth_voxels, axis=1, mode="constant")
             den = ndi.gaussian_filter1d(w, smooth_voxels, axis=1, mode="constant")
             f = np.where(den > 1e-6, num / np.maximum(den, 1e-6), -1.0)
-        out = occ & (f >= -1e-6)
+        out = (occ & (f >= -1e-6)) | keep
     else:
         raise ValueError(f"round_mode 必须是 'local' 或 'bbox'，收到 {mode!r}")
     return out, {"applied": True, "mode": mode, "smooth_voxels": float(smooth_voxels) if mode == "local" else None,
