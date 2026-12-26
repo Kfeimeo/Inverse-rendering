@@ -664,14 +664,14 @@ def coarse_model():
         # 分层时每层各自收圆再取并集（否则相邻的层会被当成一个截面）
         body_occ_r = np.zeros_like(body_occ); rst = {"applied": True, "per_layer": {}}
         for n in LAYER_OCCS_R:
-            LAYER_OCCS_R[n], r1 = cr.round_cross_sections(LAYER_OCCS_R[n], grid, hull_views)
+            LAYER_OCCS_R[n], r1 = cr.round_cross_sections(LAYER_OCCS_R[n], grid, hull_views, mode=h["round_mode"], smooth_voxels=h["round_smooth_voxels"])
             rst["per_layer"][n] = r1; rst["applied"] &= r1["applied"]; body_occ_r |= LAYER_OCCS_R[n]
         REPORT["round_prior"] = rst
-        if rst["applied"]: REPORT["assumptions"].append("每层使用了水平截面内切椭圆先验（不是观测；可用 hull.round_cross_sections=False 关闭）")
+        if rst["applied"]: REPORT["assumptions"].append("每层使用了水平截面收圆先验（不是观测；可用 hull.round_cross_sections=False 关闭）")
     elif h["round_cross_sections"]:
-        body_occ_r, rst = cr.round_cross_sections(body_occ, grid, hull_views)
+        body_occ_r, rst = cr.round_cross_sections(body_occ, grid, hull_views, mode=h["round_mode"], smooth_voxels=h["round_smooth_voxels"])
         REPORT["round_prior"] = rst
-        if rst["applied"]: REPORT["assumptions"].append("body 使用了水平截面内切椭圆先验（不是观测；可用 hull.round_cross_sections=False 关闭）")
+        if rst["applied"]: REPORT["assumptions"].append("body 使用了水平截面收圆先验（不是观测；可用 hull.round_cross_sections=False 关闭）")
     else:
         body_occ_r, REPORT["round_prior"] = body_occ, {"applied": False, "reason": "配置关闭"}
     print("截面先验:", REPORT["round_prior"])
