@@ -1,0 +1,28 @@
+[10:25:59] 开始运行 instantmesh（InstantMesh-Adapted），cache_key=33d28c926ea30b09f64b
+[10:25:59] 阶段: preprocess
+[10:26:00] 阶段: reconstruct
+[10:26:00] 启动 worker[run]: /home/user/Inverse-rendering/AnimeMV3DBench/envs/instantmesh/bin/python -u /home/user/Inverse-rendering/AnimeMV3DBench/workers/instantmesh_worker.py --input /home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/raw/request_run.json --output /home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/raw/response_run.json
+    | [[STAGE]] model_load
+[10:26:02] 阶段: run:model_load
+    | 
+    | Fetching 3 files:   0%|          | 0/3 [00:00<?, ?it/s]
+    | Fetching 3 files: 100%|██████████| 3/3 [00:00<00:00, 687.85it/s]
+    | Some weights of ViTModel were not initialized from the model checkpoint at /home/user/Inverse-rendering/AnimeMV3DBench/checkpoints/instantmesh/hf_home/hub/models--facebook--dino-vitb16/snapshots/f205d5d8e640a89a2b8ef0369670dfc37cc07fc2 and are newly initialized: ['encoder.layer.1.adaLN_modulation.1.weight', 'encoder.layer.8.adaLN_modulation.1.bias', 'encoder.layer.10.adaLN_modulation.1.bias', 'encoder.layer.2.adaLN_modulation.1.bias', 'encoder.layer.6.adaLN_modulation.1.weight', 'encoder.layer.6.adaLN_modulation.1.bias', 'encoder.layer.5.adaLN_modulation.1.weight', 'encoder.layer.3.adaLN_modulation.1.bias', 'encoder.layer.1.adaLN_modulation.1.bias', 'encoder.layer.8.adaLN_modulation.1.weight', 'encoder.layer.0.adaLN_modulation.1.bias', 'encoder.layer.10.adaLN_modulation.1.weight', 'encoder.layer.3.adaLN_modulation.1.weight', 'encoder.layer.2.adaLN_modulation.1.weight', 'encoder.layer.9.adaLN_modulation.1.bias', 'encoder.layer.0.adaLN_modulation.1.weight', 'encoder.layer.11.adaLN_modulation.1.weight', 'encoder.layer.7.adaLN_modulation.1.bias', 'encoder.layer.11.adaLN_modulation.1.bias', 'encoder.layer.4.adaLN_modulation.1.weight', 'encoder.layer.9.adaLN_modulation.1.weight', 'encoder.layer.5.adaLN_modulation.1.bias', 'encoder.layer.4.adaLN_modulation.1.bias', 'encoder.layer.7.adaLN_modulation.1.weight']
+    | You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+    | [[STAGE]] preprocess
+[10:26:42] 阶段: run:preprocess
+    | [[STAGE]] geometry
+[10:26:43] 阶段: run:geometry
+    | [[STAGE]] postprocess
+[10:26:59] 阶段: run:postprocess
+    | [[STAGE]] done:success
+[10:27:00] worker[run] 退出码 0，用时 60.1s，进程级峰值显存 None MB
+[10:27:00] 阶段: postprocess
+[10:27:00] 阶段: standardize
+[10:27:01] 阶段: texture_projection
+[10:27:08] 统一投影纹理: 模式=uv_texture 可见覆盖率=0.863
+[10:27:08] 阶段: render
+[10:27:17] 阶段: turntable
+[10:27:24] 阶段: evaluate
+[10:27:29] 阶段: done
+[10:27:29] 结束: status=success 用时 90.1s

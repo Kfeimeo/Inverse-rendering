@@ -1,0 +1,106 @@
+# Pixal3D 官方多视图模型（B1，Pipeline ID: pixal3d_mv）配置。格式见 docs/WORKER_PROTOCOL.md 第 4 节；
+# 每个取值的源码依据（文件:行号）见 docs/adapters/pixal3d_mv.md。
+# 状态：在无 GPU 的机器上编写，只做过静态核对（py_compile + 相机数学的 numpy 数值核对），尚未做过真实推理。
+method: pixal3d_mv
+display_name: Pixal3D-MV
+env: pixal3d                     # environments/pixal3d.yaml
+worker: workers/pixal3d_worker.py   # 只支持 stage: run
+requires_cuda: true              # flex_gemm / cumesh / o_voxel / nvdiffrast 都是 CUDA 扩展，没有 CPU 路径
+repo:
+  url: https://github.com/TencentARC/Pixal3D
+  commit: f7cf38429b0bd264f1995f0f8743a88b1c728b94   # 2026-09-01 "feat: support multi-view image input"
+  dir: third_party/Pixal3D
+weights:
+  # 多视图权重与单图权重放在同一个 HF 仓库里，由 pipeline_mv.json 选择 ckpts/*_mv。
+  # 下面只列多视图推理需要的文件，合计约 24.0 GB（整个仓库约 46 GB，其余是单图去噪网络）。
+  - hf_repo: TencentARC/Pixal3D
+    revision: b0cb2e1b794cab9aa0ac38a95d794a4d9337437f   # 2026-12-29 通过 HF API 查到的 main（lastModified 2026-08-31）
+    allow_patterns:
+      - pipeline_mv.json
+      - LICENSE
+      - NOTICE
+      - ckpts/ss_flow_img_dit_1_3B_64_bf16_mv.json                   # 稀疏结构去噪网络（多视图）
+      - ckpts/ss_flow_img_dit_1_3B_64_bf16_mv.safetensors            #   5.36 GB
+      - ckpts/slat_flow_img2shape_dit_1_3B_512_bf16_mv.json          # 形状 512（多视图）
+      - ckpts/slat_flow_img2shape_dit_1_3B_512_bf16_mv.safetensors   #   5.55 GB
+      - ckpts/slat_flow_img2shape_dit_1_3B_1024_bf16_mv.json         # 形状 1024（多视图）
+      - ckpts/slat_flow_img2shape_dit_1_3B_1024_bf16_mv.safetensors  #   5.55 GB
+      - ckpts/slat_flow_imgshape2tex_dit_1_3B_1024_bf16_mv.json      # 纹理 1024（多视图）
+      - ckpts/slat_flow_imgshape2tex_dit_1_3B_1024_bf16_mv.safetensors  # 5.55 GB
+      - ckpts/ss_dec_conv3d_16l8_fp16.json                           # 以下三个解码器与单图模型共用
+      - ckpts/ss_dec_conv3d_16l8_fp16.safetensors                    #   0.15 GB
+      - ckpts/shape_dec_next_dc_f16c32_fp16.json
+      - ckpts/shape_dec_next_dc_f16c32_fp16.safetensors              #   0.95 GB
+      - ckpts/tex_dec_next_dc_f16c32_fp16.json
+      - ckpts/tex_dec_next_dc_f16c32_fp16.safetensors                #   0.95 GB
+  # 图像条件编码器 DINOv3 ViT-L/16（官方 inference_mv.py:60 写死的仓库名，是 facebook 原仓库的非 gated 镜像）。
+  - hf_repo: camenduru/dinov3-vitl16-pretrain-lvd1689m
+    revision: 3c276edd87d6f6e569ff0c4400e086807d0f3881   # 2026-12-29 通过 HF API 查到的 main（lastModified 2025-12-17）
+    allow_patterns: null
+  # 没有列在这里、但运行时还会用到的外部资源：
+  #   - NAF 特征上采样器：torch.hub.load("valeoai/NAF", "naf")，首次运行从 GitHub 下载代码和
+  #     naf_release.pth 到 <checkpoint_dir>/torch_home/hub（不是 HF 仓库，无法用 allow_patterns 描述）。
+  #   - 抠图模型 briaai/RMBG-2.0（gated，需要 HF 账号申请）：只有当输入视图没有 alpha 且
+  #     params.skip_rembg_load_if_alpha=false 时才需要；本基准的输入都带 alpha，默认不下载。
+# 官方代码不限制视图数量（V 个视图逐个投影后取平均），也不要求固定的方位角；1 个视图时退化为单图路径。
+# max=8 是基准侧的保守上限，不是官方限制。frame 0（主视图）自动选最接近正面的视图，没有正面图也能运行。
+supported_views: {min: 1, max: 8, required: []}
+
+params:
+  # ============ 权重定位 ============
+  hf_repo: TencentARC/Pixal3D
+  hf_revision: b0cb2e1b794cab9aa0ac38a95d794a4d9337437f   # 与上面 weights[0].revision 保持一致
+  config_file: pipeline_mv.json    # inference_mv.py:52 CONFIG_FILE；worker 会校验它指向 *_mv 权重
+  model_path: null                 # 非空 = 直接使用这个本地目录（需含 pipeline_mv.json 和 ckpts/），不走 HF 缓存
+  dinov3_revision: 3c276edd87d6f6e569ff0c4400e086807d0f3881  # 与 weights[1].revision 一致；null = 不固定（官方行为）
+
+  # ============ 官方命令行参数（inference_mv.py:352-365）============
+  # --resolution：级联的最终分辨率，只能是 1024 / 1536；-1 = 官方默认（低显存 1024，否则 1536）。
+  # 低显存开关是 request.low_vram（对应 --low_vram），不在 params 里。
+  resolution: -1
+  # 环境变量 ATTN_BACKEND，官方默认 flash_attn；没有装 flash_attn 时官方 README 建议用 sdpa。
+  # 可选：flash_attn / flash_attn_3 / flash_attn_4 / xformers / sdpa
+  attn_backend: flash_attn
+
+  # ============ 采样参数（inference_mv.py:274-286 run_inference 的默认值，与 pipeline_mv.json 一致）============
+  ss_guidance_strength: 7.5        # 稀疏结构
+  ss_guidance_rescale: 0.7
+  ss_sampling_steps: 12
+  ss_rescale_t: 5.0
+  shape_slat_guidance_strength: 7.5   # 形状（512 与 1024 两级共用）
+  shape_slat_guidance_rescale: 0.5
+  shape_slat_sampling_steps: 12
+  shape_slat_rescale_t: 3.0
+  tex_slat_guidance_strength: 1.0  # 纹理（1.0 = 不做 CFG）
+  tex_slat_guidance_rescale: 0.0
+  tex_slat_sampling_steps: 12
+  tex_slat_rescale_t: 3.0
+  max_num_tokens: 49152            # 1536 级联的 token 上限；超过时官方自动按 128 一级降分辨率，最低 1024
+  # guidance_interval 不在 run_inference 的参数里，取 pipeline_mv.json 的值：
+  #   稀疏结构 / 形状 [0.6, 1.0]，纹理 [0.6, 0.9]。
+
+  # ============ GLB 导出（inference_mv.py:330-336、347 写死的值）============
+  decimation_target: 1000000       # 重拓扑后的简化目标
+  texture_size: 4096               # 贴图分辨率
+  remesh: true                     # 窄带 Dual Contouring 重拓扑
+  remesh_band: 1
+  remesh_project: 0
+  export_webp: true                # glb.export(..., extension_webp=True)：贴图用 WebP（EXT_texture_webp）
+  also_export_png_glb: true        # 额外导出一份 PNG 贴图的 textured_png.glb（同一网格同一贴图，仅编码不同）
+  save_raw_mesh: true              # 保存解码器的原始几何 mesh_raw.glb（未重拓扑/未简化，面数可达数百万以上）
+
+  # ============ 相机（适配器参数，非官方参数）============
+  # 官方投影只有针孔透视。正交输入用长焦透视近似：distance = (ortho_scale/2) / tan(fov/2)。
+  # 训练渲染的视场角范围是 10°~70°（data_toolkit/render_cond.py:47），官方示例是 20°。
+  # 默认取训练范围的下限 10°：像素误差约为 |横向偏移|·|深度偏移|/distance，
+  # 1024 分辨率下最坏约 27 px（20° 时约 55 px，5° 时约 14 px，但 5° 已超出训练范围）。
+  ortho_approx_fov_deg: 10.0
+  # transforms.json 的 mesh_scale：体素网格覆盖世界坐标 [-0.5, 0.5]^3 / mesh_scale。
+  # auto = 0.49999 / (各视图前景轮廓相对光轴的最大偏移)，复现训练时的归一化（dual_grid_view.py:119-125）；
+  # 角色高度归一化为 1 且宽度、厚度都不超过高度时结果约等于 1.0（官方示例值）。也可以直接填正数。
+  mesh_scale: auto
+  # 官方的主视图（frame 0）。auto = 最接近 canonical 正面（az=0°, el=0°）的视图；也可填视图名。
+  main_view: auto
+  # 视图都自带 alpha 时不加载 pipeline_mv.json 里的抠图模型（briaai/RMBG-2.0，gated）。
+  # 官方只在视图没有 alpha 时才调用它，所以跳过加载不影响结果。
+  skip_rembg_load_if_alpha: true

@@ -1,0 +1,20 @@
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lccccccccc}
+\toprule
+Method & chamfer\_l1$\downarrow$ & fscore@0.02$\uparrow$ & normal\_consistency$\uparrow$ & NV-psnr\_fg$\uparrow$ & NV-ssim\_fg$\uparrow$ & NV-lpips\_fg$\downarrow$ & In-psnr\_fg$\uparrow$ & In-mask\_iou$\uparrow$ & time\_method\_s$\downarrow$ \\
+\midrule
+Pixal3D-MV$^\dagger$ & -- & -- & -- & -- & -- & -- & -- & -- & -- \\
+Hunyuan3D-2mv$^\dagger$ & -- & -- & -- & -- & -- & -- & -- & -- & -- \\
+TRELLIS$^\dagger$ & -- & -- & -- & -- & -- & -- & -- & -- & -- \\
+InstantMesh-Adapted & \textbf{0.022} & \textbf{0.851} & \textbf{0.839} & \textbf{13.036} & \textbf{0.774} & \textbf{0.213} & 15.376 & 0.906 & 60.149 \\
+LGM-Adapted & \underline{0.025} & \underline{0.794} & 0.739 & 10.369 & 0.690 & 0.344 & 10.949 & 0.788 & \underline{44.713} \\
+Visual Hull & 0.042 & 0.610 & \underline{0.766} & 9.533 & 0.693 & 0.356 & \textbf{30.202} & \textbf{0.993} & \textbf{2.463} \\
+Normal-Remesh (exp.) & 0.042 & 0.624 & 0.629 & 9.981 & 0.677 & 0.380 & 20.282 & 0.979 & 692.5 \\
+Generative-Refine (exp.) & 0.028 & 0.760 & 0.643 & \underline{11.670} & \underline{0.743} & \underline{0.320} & \underline{20.975} & \underline{0.979} & 226.4 \\
+\bottomrule
+\end{tabular}
+\caption{Quantitative comparison. $\dagger$: method did not run successfully (see report). N/A: metric unavailable (no ground truth).}
+\label{tab:benchmark}
+\end{table}

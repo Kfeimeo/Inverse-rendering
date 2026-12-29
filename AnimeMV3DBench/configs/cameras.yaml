@@ -1,0 +1,30 @@
+# 相机系统配置（作为 default.yaml 的 camera 节被合并）。
+#
+# 基准世界坐标系：右手系，+Y 向上，X 为水平轴，Z 为深度轴；角色正面朝 +Z。
+#   方位角 azimuth 绕 +Y 旋转：0° 相机在 +Z（正面），90° 在 +X，180° 在 −Z（背面），270° 在 −X。
+#   所有相机朝向原点。内部相机坐标为 OpenGL 约定（+X 右、+Y 上、看向 −Z）。
+#
+# left / right 的含义：
+#   camera    （默认）：表示相机所在位置（观察者视角）。left 相机在 −X（az=270°），
+#               拍到的是角色自身的右半身，画面里角色面朝右；right 相机在 +X（az=90°）。
+#   character ：表示角色自身的左右。left 相机在 +X（az=90°），拍到角色自身的左半身。
+left_right_convention: camera
+
+# 默认相机类型：二次元设定图通常接近正交投影
+type: orthographic           # orthographic | perspective（也可在 ReconstructionInput / cameras.json 中指定）
+
+# 透视相机参数（camera_type=perspective，或某个模型只支持透视时的长焦近正交近似）
+fov_y_deg: 30.0              # 垂直视场角；相机距离自动取 (ortho_scale/2)/tan(fov/2)，使投影大小与正交一致
+# distance: 3.0              # 显式指定相机距离（一般不需要）
+
+# 每个输入目录下可放 cameras.json 覆盖以上设置或给出逐视图相机，格式：
+# {
+#   "camera_type": "orthographic",
+#   "left_right_convention": "camera",
+#   "views": {
+#     "front": {},                                           # 空：用视图名对应的标准相机
+#     "left":  {"azimuth_deg": 270, "elevation_deg": 0},     # 自定义方位角 / 俯仰角
+#     "extra": {"image": "extra.png", "azimuth_deg": 45, "fov_y_deg": 40, "type": "perspective"},
+#     "calib": {"c2w": [[...4x4...]], "K": [[...3x3...]], "c2w_convention": "opencv"}   # 完整标定
+#   }
+# }

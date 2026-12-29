@@ -1,0 +1,318 @@
+{
+  "protocol_version": 1,
+  "method": "generative_refine",
+  "stage": "optimize",
+  "seed": 42,
+  "device": "cpu",
+  "low_vram": true,
+  "generate_texture": true,
+  "output_dir": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/raw/optimize",
+  "repo_dir": "/home/user/Inverse-rendering/AnimeMV3DBench/third_party/StableNormal",
+  "checkpoint_dir": "/home/user/Inverse-rendering/AnimeMV3DBench/checkpoints/stablenormal",
+  "views": [
+    {
+      "name": "front",
+      "image": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/input/front.png",
+      "mask": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/input/front_mask.png",
+      "azimuth_deg": 0.0,
+      "elevation_deg": 0.0,
+      "camera": {
+        "type": "orthographic",
+        "width": 1024,
+        "height": 1024,
+        "c2w": [
+          [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0,
+            3.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "K": [
+          [
+            870.4,
+            0.0,
+            512.0
+          ],
+          [
+            0.0,
+            870.4,
+            512.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "ortho_scale": 1.1764705882352942,
+        "fov_y_deg": null,
+        "distance": 3.0,
+        "near": 0.5,
+        "far": 5.5,
+        "name": "front",
+        "azimuth_deg": 0.0,
+        "elevation_deg": 0.0
+      }
+    },
+    {
+      "name": "back",
+      "image": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/input/back.png",
+      "mask": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/input/back_mask.png",
+      "azimuth_deg": 180.0,
+      "elevation_deg": 0.0,
+      "camera": {
+        "type": "orthographic",
+        "width": 1024,
+        "height": 1024,
+        "c2w": [
+          [
+            -1.0,
+            0.0,
+            1.2246467991473532e-16,
+            3.6739403974420594e-16
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            -1.2246467991473532e-16,
+            0.0,
+            -1.0,
+            -3.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "K": [
+          [
+            870.4,
+            0.0,
+            512.0
+          ],
+          [
+            0.0,
+            870.4,
+            512.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "ortho_scale": 1.1764705882352942,
+        "fov_y_deg": null,
+        "distance": 3.0,
+        "near": 0.5,
+        "far": 5.5,
+        "name": "back",
+        "azimuth_deg": 180.0,
+        "elevation_deg": 0.0
+      }
+    },
+    {
+      "name": "left",
+      "image": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/input/left.png",
+      "mask": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/input/left_mask.png",
+      "azimuth_deg": 270.0,
+      "elevation_deg": 0.0,
+      "camera": {
+        "type": "orthographic",
+        "width": 1024,
+        "height": 1024,
+        "c2w": [
+          [
+            -1.83697019872103e-16,
+            0.0,
+            -1.0,
+            -3.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            1.0,
+            0.0,
+            -1.83697019872103e-16,
+            -5.51091059616309e-16
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "K": [
+          [
+            870.4,
+            0.0,
+            512.0
+          ],
+          [
+            0.0,
+            870.4,
+            512.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "ortho_scale": 1.1764705882352942,
+        "fov_y_deg": null,
+        "distance": 3.0,
+        "near": 0.5,
+        "far": 5.5,
+        "name": "left",
+        "azimuth_deg": 270.0,
+        "elevation_deg": 0.0
+      }
+    },
+    {
+      "name": "right",
+      "image": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/input/right.png",
+      "mask": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/input/right_mask.png",
+      "azimuth_deg": 90.0,
+      "elevation_deg": 0.0,
+      "camera": {
+        "type": "orthographic",
+        "width": 1024,
+        "height": 1024,
+        "c2w": [
+          [
+            6.123233995736766e-17,
+            -0.0,
+            1.0,
+            3.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            -1.0,
+            0.0,
+            6.123233995736766e-17,
+            1.8369701987210297e-16
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "K": [
+          [
+            870.4,
+            0.0,
+            512.0
+          ],
+          [
+            0.0,
+            870.4,
+            512.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "ortho_scale": 1.1764705882352942,
+        "fov_y_deg": null,
+        "distance": 3.0,
+        "near": 0.5,
+        "far": 5.5,
+        "name": "right",
+        "azimuth_deg": 90.0,
+        "elevation_deg": 0.0
+      }
+    }
+  ],
+  "params": {
+    "backend": "auto",
+    "iterations": 100,
+    "render_resolution": 512,
+    "lambda_normal": 1.0,
+    "lambda_mask": 3.0,
+    "lambda_lap": 0.1,
+    "lambda_edge": 0.1,
+    "silhouette_mode": "auto",
+    "normal_facing_power": 0.0,
+    "normal_valid_threshold": 0.5,
+    "use_remeshing": "auto",
+    "lr": 0.3,
+    "betas": [
+      0.8,
+      0.8,
+      0.0
+    ],
+    "gammas": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "nu_ref": 0.3,
+    "edge_len_lims": [
+      0.005,
+      0.02
+    ],
+    "edge_len_tol": 0.5,
+    "gain": 0.2,
+    "optimizer_laplacian_weight": 0.02,
+    "ramp": 1.0,
+    "grad_lim": 10.0,
+    "remesh_interval": 1,
+    "local_edgelen": true,
+    "init_ref_len": 0.01,
+    "adam_lr": 0.001,
+    "save_interval": 50,
+    "log_interval": 10,
+    "max_vertices": 400000
+  },
+  "extra": {
+    "init_mesh": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/raw/init_mesh.ply",
+    "normal_maps": {
+      "front": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/_shared/stablenormal_977c3795ff842eb4/normals/front_normal_cam.npy",
+      "back": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/_shared/stablenormal_977c3795ff842eb4/normals/back_normal_cam.npy",
+      "left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/_shared/stablenormal_977c3795ff842eb4/normals/left_normal_cam.npy",
+      "right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/_shared/stablenormal_977c3795ff842eb4/normals/right_normal_cam.npy"
+    },
+    "remeshing_repo_dir": "/home/user/Inverse-rendering/AnimeMV3DBench/third_party/continuous-remeshing",
+    "rasterizer_path": "/home/user/Inverse-rendering/AnimeMV3DBench/src/animemv3d/rendering/rasterizer.py"
+  }
+}

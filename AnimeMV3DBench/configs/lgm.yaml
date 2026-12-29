@@ -1,0 +1,89 @@
+# LGM-Adapted（B5，Pipeline ID: lgm）配置。格式见 docs/WORKER_PROTOCOL.md 第 4 节；
+# 每个取值的源码依据（文件:行号）见 docs/adapters/lgm.md。
+# 状态：在无 GPU、无 torch 的机器上编写。已做：py_compile、对照源码逐项核对接口、
+#       纯 numpy 自检相机/坐标推导、干跑 worker 进入模型代码之前的全部分支。
+#       未做：依赖安装、权重下载、模型加载、真实推理、官方 convert.py、导出。
+method: lgm
+display_name: LGM-Adapted          # 报告中必须带 -Adapted：跳过了 ImageDream/MVDream，输入是正交设定图
+env: lgm                          # environments/lgm.yaml
+worker: workers/lgm_worker.py     # 只支持 stage: run
+# 官方流程必须 CUDA：GaussianRenderer 把张量硬编码到 "cuda"（core/gs.py:20），diff-gaussian-rasterization 与
+# convert.py 都只有 CUDA 实现。device=cpu 时 worker 只提供冒烟路径（U-Net 前向 + Gaussian PLY，
+# 可选非官方兼容网格提取），需要把 params.mesh_extraction 设为 compat_density_mc / official_then_compat / none。
+requires_cuda: true
+repo:
+  url: https://github.com/3DTopia/LGM
+  commit: fe8d12cff8c827df7bb77a3c8e8b37408cb6fe4c
+  dir: third_party/LGM
+weights:
+  - hf_repo: ashawkey/LGM
+    revision: bc0097d24ffc5efc2e6a216edd579128f85f53ab   # 2026-12-29 通过 HF API 查到的 main
+    # readme「Pretrained Weights」给出的推理权重（fp16，0.83 GB；修正过 rotation 归一化 bug 的版本）。
+    # 仓库里另有 model.safetensors / model_fixrot.safetensors（fp32，各 1.66 GB）和未修正的 model_fp16.safetensors。
+    allow_patterns:
+      - model_fp16_fixrot.safetensors
+  # 不需要：ashawkey/imagedream-ipmv-diffusers、ashawkey/mvdream-sd2.1-diffusers（本适配器跳过多视图生成）。
+# 网络结构把输入视图数硬编码为 4（core/models.py:98、core/unet.py:24）。
+# 默认 ray_mode=official_default 还要求四张图恰好是方位角 0/90/180/270°、俯仰 0°。
+# 少于 4 张或缺任一方位时 worker 返回 unsupported，绝不复制图片充当缺失视角。
+supported_views: {min: 4, max: 4, required: [front, back, left, right]}
+
+params:
+  # ---- 模型 / 权重（进入缓存哈希） ----
+  config_name: big                 # core/options.py config_defaults 的键；官方发布的权重对应 big（splat 128、4×128² 个高斯）
+  hf_repo: ashawkey/LGM
+  hf_revision: bc0097d24ffc5efc2e6a216edd579128f85f53ab
+  checkpoint_filename: model_fp16_fixrot.safetensors
+  checkpoint_path: null            # 可选：本地权重绝对路径（此时忽略上面三项）
+  use_fp16: true                   # 官方 infer.py:44,102：model.half() + autocast(float16)；仅 CUDA 生效
+
+  # ---- ray embedding ----
+  #   official_default  官方 model.prepare_default_rays（core/models.py:61-85）：
+  #                     kiui orbit_camera(0, 0/90/180/270, radius=1.5) + fovy 49.1° 的四个固定透视相机。
+  #                     槽位 i ↔ canonical 方位角 90°·i（槽位 1 = 相机在 +X = 协议里的 right）。
+  #   request_cameras   按 request 的方位角/俯仰角用官方 get_rays 自行构造（与训练数据管线同样的
+  #                     「第一相机归一化 + Plücker 拼接」，core/provider_objaverse.py:126-156）。
+  #                     内参仍固定为 fovy 49.1°、半径 1.5；此时 raw_to_canonical 不再是单位阵。
+  ray_mode: official_default
+  azimuth_tolerance_deg: 1.0       # official_default 下匹配 0/90/180/270 的容差（俯仰同样要求 |el| ≤ 该值）
+  strict_camera_check: true        # request 的 c2w 与 (azimuth, elevation) 的 canonical look-at 相差 >1° 时报错
+
+  # ---- 输入图像 ----
+  # 把前景最长边缩放到画面边长的这个比例：四个视图取同一个比例、绕图像中心缩放（保持多视图一致）。
+  # 0.8 的依据：官方预处理 kiui.op.recenter(border_ratio=0.2)（infer.py:82；app.py:95 对 MVDream 生成的
+  # 每张 LGM 输入图也这么做）。null = 不缩放（基准画布默认人物高度占 0.85）。
+  # 分辨率固定为 opt.input_size=256（core/options.py:10），白底，ImageNet mean/std 归一化（infer.py:88-97）。
+  object_frame_ratio: 0.8
+
+  # ---- 官方 Gaussian 渲染（infer.py:109-148 的非 fancy 分支），输出到 output_dir/gaussian_renders/ ----
+  gaussian_render: true
+  render_azimuth_step: 2           # 官方 np.arange(0, 360, 2) → 180 帧
+  render_elevation: 0              # kiui 约定：正值表示相机在下方
+  render_fps: 30
+
+  # ---- 网格提取 ----
+  #   official_convert       只用官方 convert.py（Gaussian → NeRF → 网格 → UV 纹理），失败则本次运行 failed（默认）
+  #   official_then_compat   官方失败/不可用时改用兼容提取，并在 metadata.mesh_extraction 明确标注
+  #   compat_density_mc      直接用兼容提取 —— **非官方**：Gaussian 密度场 + marching cubes + 顶点色
+  #   none                   只输出 Gaussian
+  mesh_extraction: official_convert
+  # convert.py 是脚本式入口（模块顶层直接执行 tyro.cli 和整个流程），只能整脚本运行：
+  #   inprocess  runpy 在 worker 进程内原样执行（峰值显存统计完整）
+  #   subprocess 用同一解释器另起进程（隔离更好；脚本结束时回报它自己的峰值显存）
+  # 两种方式都会先固定随机种子（convert.py 自己不设种子）。
+  convert_mode: inprocess
+  # convert.py 默认 dr.RasterizeGLContext()（convert.py:82-85），无显示器/无 EGL 的服务器需要官方开关 --force_cuda_rast。
+  convert_force_cuda_rast: true
+  convert_timeout_sec: 3600        # 仅 subprocess 模式生效
+  # convert.py 里写死、无法通过命令行配置的量（worker 会写进 metadata.convert_hardcoded）：
+  #   fit_nerf 512 步 @128；marching cubes 256³、density_thresh 10；fit_mesh 2048 步 @512、
+  #   网格简化目标 decimate_target 5e4 面、remesh_size 0.01；fit_mesh_uv 512 步、纹理分辨率 1024、padding 2。
+
+  # ---- 兼容提取（仅 official_then_compat / compat_density_mc 用到；未经实测） ----
+  compat_resolution: 192
+  compat_density_threshold: 1.0
+  compat_opacity_min: 0.005        # 与官方 save_ply 的剪枝阈值相同（core/gs.py:116）
+
+  # ---- CPU 冒烟 ----
+  # device=cpu 且 diff_gaussian_rasterization 无法导入时，放一个占位模块让 core.gs 能 import。
+  cpu_stub_cuda_extensions: true

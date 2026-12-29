@@ -1,0 +1,13 @@
+method: visual_hull
+display_name: Visual Hull
+env: main                    # 在主环境内直接运行，不需要预训练模型
+requires_cuda: false
+supported_views: {min: 2}
+params:
+  resolution: 256            # 体素分辨率：128 | 256 | 512（最长边的体素数）
+  mode: strict               # strict：严格轮廓交集；tolerant：容错轮廓
+  max_violations: 1          # tolerant 模式下允许多少个视图不一致
+  tolerance_px: 2.0          # tolerant 模式下每个视图轮廓的像素容差
+  smooth_iterations: 0       # 可选 Taubin 平滑迭代次数（0 = 不平滑）
+  chunk_voxels: 4000000      # 分块计算时每块的体素数（控制内存占用）
+  mask_threshold: 0.5
