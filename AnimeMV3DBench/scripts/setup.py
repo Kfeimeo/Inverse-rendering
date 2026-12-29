@@ -102,6 +102,54 @@ def run(cmd, log: Optional[Log], shell: bool = False, cwd: Optional[Path] = None
         raise RuntimeError(f"命令失败（退出码 {code}）: {text}\n" + "\n".join("    " + t for t in tail))
 
 
+def toolchain_env(py: Path, base: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+    """为某个独立环境准备编译 / 运行时的环境变量（不激活环境也能找到其中的工具）。
+
+    - 把环境的 bin 目录放到 PATH 最前（pip 安装的 ninja、conda 安装的 nvcc / gcc）；
+    - 环境里装了 CUDA Toolkit（<env>/bin/nvcc）时设置 CUDA_HOME / CUDA_PATH；
+    - 环境里装了 conda 的 gcc（x86_64-conda-linux-gnu-gcc）时设置 CC / CXX，并让 nvcc 用它作宿主编译器。
+    与 src/animemv3d/pipelines/worker_base.py 中的同名函数保持一致。
+    """
+    env = dict(os.environ if base is None else base)
+    bindir = Path(py).parent
+    prefix = bindir.parent
+    env["PATH"] = f"{bindir}{os.pathsep}{env.get('PATH', '')}"
+    if (bindir / "nvcc").exists():
+        env["CUDA_HOME"] = env["CUDA_PATH"] = str(prefix)
+    gcc, gxx = bindir / "x86_64-conda-linux-gnu-gcc", bindir / "x86_64-conda-linux-gnu-g++"
+    if gcc.exists() and gxx.exists():
+        env["CC"], env["CXX"] = str(gcc), str(gxx)
+        if (bindir / "nvcc").exists():
+            env["NVCC_PREPEND_FLAGS"] = f"-ccbin {gcc}"
+    return env
+
+
+def install_cuda_toolkit(env_dir: Path, spec: Dict[str, Any], args, log: Log) -> None:
+    """GPU 变体：把与 torch 匹配的 CUDA Toolkit（含 nvcc）装进 conda 环境本身，不动系统的 CUDA。
+
+    只有环境是 conda / mamba 创建的、且 environments/<env>.yaml 有 ``conda`` 一节时才执行；
+    否则只检查系统上有没有 nvcc 并给出提示（--cuda-toolkit skip 可以强制跳过）。
+    """
+    csec = spec.get("conda") or {}
+    want = str((spec.get("torch") or {}).get("cuda", ""))
+    is_conda_env = (env_dir / "conda-meta").exists()
+    mgr = next((m for m in ("mamba", "conda") if shutil.which(m)), None)
+    if args.cuda_toolkit != "skip" and csec.get("packages") and is_conda_env and mgr:
+        chans: List[str] = []
+        for c in csec.get("channels") or []:
+            chans += ["-c", str(c)]
+        run([mgr, "install", "-y", "-p", str(env_dir), *chans, *[str(x) for x in csec["packages"]]], log, dry=args.dry_run)
+        return
+    nvcc = shutil.which("nvcc") or (os.environ.get("CUDA_HOME") and str(Path(os.environ["CUDA_HOME"]) / "bin" / "nvcc"))
+    if nvcc and Path(nvcc).exists():
+        ver = subprocess.run([nvcc, "--version"], capture_output=True, text=True).stdout.strip().splitlines()[-1:]
+        print(f"  使用系统的 CUDA Toolkit: {nvcc} {ver}；本环境的 torch 需要 {want}，请确认大版本一致")
+    else:
+        print(f"  [警告] 没有找到 nvcc。本环境需要与 torch（{want}）匹配的 CUDA Toolkit 来编译 CUDA 扩展。\n"
+              f"         建议安装 Miniconda 后重跑本命令（会把 CUDA Toolkit 自动装进 envs/{env_dir.name}），"
+              "或自行安装后设置 CUDA_HOME。")
+
+
 def has_nvidia_gpu() -> bool:
     exe = shutil.which("nvidia-smi")
     if not exe:
@@ -191,7 +239,7 @@ def install_env(env_name: str, spec: Dict[str, Any], repo_dir: Optional[Path], a
         print(f"  依赖已安装（{marker.read_text().strip()}）；跳过。需要重装请加 --reinstall")
         return
     py = env_python(env_dir) or (env_dir / "bin" / "python")
-    use_cpu = bool(args.cpu) or not has_nvidia_gpu()
+    use_cpu = (bool(args.cpu) or not has_nvidia_gpu()) and not args.gpu
     cpu_spec = spec.get("cpu")
     if use_cpu and env_name != "main":
         if not cpu_spec:
@@ -209,6 +257,10 @@ def install_env(env_name: str, spec: Dict[str, Any], repo_dir: Optional[Path], a
             s = s.replace("{" + k + "}", v)
         return s
 
+    if not use_cpu and env_name != "main":
+        install_cuda_toolkit(env_dir, spec, args, log)
+    cenv = toolchain_env(py)        # 之后的所有安装命令都带上环境自己的 PATH / CUDA_HOME / CC
+
     torch = spec.get("torch") or {}
     if torch.get("version"):
         index = "cpu" if use_cpu else torch.get("cuda", "cpu")
@@ -218,20 +270,20 @@ def install_env(env_name: str, spec: Dict[str, Any], repo_dir: Optional[Path], a
         if torch.get("torchaudio"):
             pkgs.append(f"torchaudio=={torch['torchaudio']}")
         run([str(py), "-m", "pip", "install", *pkgs, "--index-url", f"https://download.pytorch.org/whl/{index}"],
-            log, dry=args.dry_run)
+            log, dry=args.dry_run, env=cenv)
 
     pip_list = list((cpu_spec or {}).get("pip", spec.get("pip") or []) if use_cpu else (spec.get("pip") or []))
     plain: List[str] = []
     for item in pip_list:
         plain += shlex.split(str(item))
     if plain:
-        run([str(py), "-m", "pip", "install", *plain], log, dry=args.dry_run)
+        run([str(py), "-m", "pip", "install", *plain], log, dry=args.dry_run, env=cenv)
 
     extra_key = cpu_spec if (use_cpu and cpu_spec) else spec
     for cmd in extra_key.get("pip_extra") or []:
-        run(fmt(str(cmd)), log, shell=True, dry=args.dry_run)
+        run(fmt(str(cmd)), log, shell=True, dry=args.dry_run, env=cenv)
     for cmd in extra_key.get("post_install") or []:
-        run(fmt(str(cmd)), log, shell=True, dry=args.dry_run)
+        run(fmt(str(cmd)), log, shell=True, dry=args.dry_run, env=cenv)
     if not args.dry_run:
         marker.write_text(f"{time.strftime('%Y-%m-%d %H:%M:%S')} variant={variant}\n", encoding="utf-8")
         freeze = subprocess.run([str(py), "-m", "pip", "freeze"], capture_output=True, text=True).stdout
@@ -279,7 +331,7 @@ def setup_method(method: str, args) -> Tuple[str, str]:
         for pkg in spec.get("system_packages") or []:
             log.write(f"# 系统依赖（需自行安装）: {pkg}")
         install_env(env_name, spec, repo_dir, args, log)
-        notes.append(f"环境 envs/{env_name} 就绪")
+        notes.append(f"环境 envs/{env_name} " + ("（dry-run：以上命令未执行）" if args.dry_run else "就绪")))
     return "ok", "；".join(notes)
 
 
@@ -288,6 +340,10 @@ def main() -> int:
     ap.add_argument("--method", required=True, help="方法名 | main | all（逗号分隔可指定多个）")
     ap.add_argument("--cpu", action="store_true", help="强制安装 CPU 变体（无 GPU 时自动启用）")
     ap.add_argument("--manager", default="auto", choices=["auto", "conda", "mamba", "uv", "venv"])
+    ap.add_argument("--gpu", action="store_true",
+                    help="强制安装 GPU 变体（nvidia-smi 不可见但确实有 GPU 时使用；也可配合 --dry-run 查看 GPU 安装步骤）")
+    ap.add_argument("--cuda-toolkit", default="auto", choices=["auto", "skip"],
+                    help="auto：用 conda / mamba 创建的环境会自动装入匹配的 CUDA Toolkit（nvcc）；skip：使用系统已有的")
     ap.add_argument("--skip-env", action="store_true", help="只克隆仓库，不创建环境")
     ap.add_argument("--skip-repos", action="store_true", help="只创建环境，不克隆仓库")
     ap.add_argument("--reinstall", action="store_true", help="环境已存在时重新执行依赖安装（不会删除环境）")

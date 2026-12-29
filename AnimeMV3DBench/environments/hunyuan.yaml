@@ -98,3 +98,10 @@ notes: |
   - Windows 原生环境需要 MSVC + CUDA Toolkit 才能编译 custom_rasterizer；建议在 WSL2 / Linux 下建此环境。
   - torch 的 CUDA 版本与 nvcc 版本不一致时，custom_rasterizer 可能能编译但在导入或运行时出错。
   - 权重体积：几何约 4.9 GB，去光照约 4.3 GB，paint-turbo 约 10.3 GB（见 configs/hunyuan3d_2mv.yaml 的 allow_patterns）。
+
+# ---- GPU 变体的 CUDA Toolkit（仅当环境由 conda / mamba 创建时，由 scripts/setup.py 自动装进环境本身，不改动系统）----
+# 与上面 torch 的 CUDA 版本一致；CUDA 12.1 的 nvcc 不支持 GCC 13（Ubuntu 24.04 默认），因此同时装入 GCC 11。未在真实 GPU 机器上验证过；
+# 想用系统已有的 CUDA Toolkit 时：python scripts/setup.py --method <名称> --cuda-toolkit skip
+conda:
+  channels: ["nvidia/label/cuda-12.1.0", "conda-forge"]
+  packages: ["cuda-toolkit", "gxx_linux-64=11"]

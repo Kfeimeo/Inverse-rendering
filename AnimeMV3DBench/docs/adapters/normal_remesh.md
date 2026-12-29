@@ -359,3 +359,60 @@ def optimize(vertices, faces, mvp, c2w, target_normal, target_valid, target_mask
 3. `far` 要大于相机到最远顶点的距离；`near/far` 只影响 `z/w` 的数值精度。
 4. `MeshOptimizer` 不保留 UV / 顶点色：优化后的网格只有几何，纹理需要之后重新投影。
 5. 优化结束后记录最终的顶点数/面数、步数、各项损失，写入 `response.metadata`；原始输入网格要另存一份（协议要求保留原始输出）。
+
+---
+
+## 6. 本项目的实现（`workers/normal_optimize.py`）
+
+> 第 1–5 节是对官方代码的调研记录；本节描述最终落地的实现。它是把官方组件组合起来的**实验性基线**，不是任何论文的官方实现。
+
+### 6.1 流程
+
+```
+输入视图 ──StableNormal（官方 torch.hub 入口）──▶ 各视图相机空间法线图 *_normal_cam.npy
+输入 mask ──Visual Hull（normal_remesh）或生成模型结果（generative_refine）──▶ 初始网格（canonical 世界系）
+初始网格 + 法线图 + mask ──官方 MeshOptimizer + 可微渲染──▶ 优化后的网格 ──▶ 统一纹理投影
+```
+
+### 6.2 损失
+
+```
+L_total = lambda_normal * L_normal + lambda_mask * L_silhouette + lambda_lap * L_laplacian + lambda_edge * L_edge
+```
+
+| 项 | 定义 | 说明 |
+|---|---|---|
+| `L_normal` | 各视图有效像素上 `1 − cos(n_render, n_pred)` 的均值，再对视图取平均 | 有效像素 = 渲染覆盖 ∩ 预测法线模长 > `normal_valid_threshold` ∩ 输入 mask；**背景与无效法线不参与**。`n_render` 是顶点法线重心插值后变到相机空间（`n_world @ c2w[:3,:3]`）。可选 `normal_facing_power` 按 `n_z^p` 给掠射角像素降权 |
+| `L_silhouette`（`antialias`，nvdiffrast） | `mean(|alpha_antialiased − mask|)` | 轮廓梯度来自 `dr.antialias` |
+| `L_silhouette`（`sdf`，CPU） | `ℓ/(H·W) · [Σ_{v∈渲染轮廓} |sdf(v)| + Σ_v relu(sdf(v))]` | `sdf` 是目标 mask 的有符号距离（像素，轮廓外为正），在顶点投影处双线性采样；`ℓ` = 轮廓像素数 / 轮廓顶点数。量纲与“mask L1 的像素均值”一致（两条轮廓之间的面积 / 总像素数） |
+| `L_laplacian` | `mean ‖v_i − mean_{j∈N(i)} v_j‖² / mean_edge_len²` | 均匀拉普拉斯，按平均边长归一化 |
+| `L_edge` | `mean (len_e / mean_len − 1)²` | 惩罚边长不均匀；不用 `mean(len²)` 是因为后者会整体收缩网格 |
+
+权重全部在 YAML 的 `params.optimize` 里（`lambda_normal / lambda_mask / lambda_lap / lambda_edge`）。
+注意官方 `MeshOptimizer` 内部还有自己的拉普拉斯平滑（`optimizer_laplacian_weight`，官方默认 0.02），与 `L_laplacian` 是两回事。
+
+### 6.3 两个渲染后端
+
+| | `nvdiffrast`（CUDA） | `cpu`（无 GPU 后备） |
+|---|---|---|
+| 可见性 | `dr.rasterize` | 项目自带的 numba 软件光栅化器（`src/animemv3d/rendering/rasterizer.py`，按文件路径加载） |
+| 法线插值 | `dr.interpolate` | torch 里按重心坐标插值（对顶点可导） |
+| 轮廓梯度 | `dr.antialias` | 上表的 SDF 形式 |
+| 实测状态 | **未验证**（开发机没有 GPU） | 已在开发机 CPU 上实测（见 `IMPLEMENTATION_STATUS.md`） |
+
+`backend: auto` 在有 CUDA 且 nvdiffrast 可用时选前者，否则选后者。两种后端的轮廓损失形式不同，
+因此 **CPU 与 GPU 的结果不保证一致**；论文实验请固定用同一后端，并在结果里记录 `metadata.optimize.render_backend`。
+
+### 6.4 重网格化
+
+- 初始网格是封闭流形（每条边恰好两个面）时使用官方 `MeshOptimizer`：每步 `zero_grad → loss.backward → step → remesh`，与官方 `example.py` 的循环一致。
+- 否则（常见于生成模型输出的非流形网格）在 `use_remeshing: auto` 下退化为固定拓扑的 `torch.optim.Adam`，并在 `metadata.optimize.use_remeshing` 中记录。
+- 官方把初始参考边长设为 `edge_len_lims` 的上限（先粗后细，官方示例从球开始）。从 Visual Hull 或生成网格出发时这会先把细节坍缩掉；
+  `init_ref_len` 可把初始参考边长设小（通过写官方对象的 `_ref_len`，属于适配层的非官方调整，会记录在 metadata 里）。
+- 输入读取时只做“按位置合并重复顶点 + 去退化面”，不做简化。
+
+### 6.5 产物
+
+`raw/optimize/`：`mesh_init.ply`、`intermediate/mesh_XXXXX.ply`（每 `save_interval` 步）、`mesh_optimized.ply`、
+`loss_curve.json / .png`（各项未加权损失、轮廓 IoU、面数随迭代的变化）、`compare_before_<view>.png / compare_after_<view>.png`
+（渲染法线 | 目标法线 | 轮廓差异：红 = 多出、蓝 = 缺失）。主环境另外在 `refine/` 下生成优化前后的白模 / 法线 / 顶点位移热力图对比。

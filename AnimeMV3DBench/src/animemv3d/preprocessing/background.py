@@ -15,11 +15,14 @@ def has_meaningful_alpha(rgba: np.ndarray, min_transparent_ratio: float = 0.001)
     return float((rgba[..., 3] < 250).mean()) > min_transparent_ratio
 
 
-def solid_background_alpha(rgb: np.ndarray, tolerance: float = 18.0, feather: float = 10.0) -> Tuple[np.ndarray, np.ndarray]:
+def solid_background_alpha(rgb: np.ndarray, tolerance: float = 18.0, feather: float = 10.0,
+                           enclosed_hole_min_area: int = 0) -> Tuple[np.ndarray, np.ndarray]:
     """移除纯色（如白色）背景。
 
     做法：用图像四周边框像素的中位数估计背景色；与背景色接近、且**与边框连通**的区域判为背景。
-    只移除与边框连通的区域，因此角色内部的白色衣服/眼白不会被误删。
+    默认只移除与边框连通的区域，因此角色内部的白色衣服/眼白不会被误删；代价是被手臂、头发等
+    围住的背景空洞会保留为前景。``enclosed_hole_min_area > 0`` 时，面积不小于该像素数的封闭背景色区域
+    也判为背景（白色衣服可能被误删，需要自己确认，默认关闭）。
     返回 (alpha uint8 (H,W), 背景色 (3,))。
     """
     from scipy import ndimage
@@ -33,6 +36,11 @@ def solid_background_alpha(rgb: np.ndarray, tolerance: float = 18.0, feather: fl
     edge_labels = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
     edge_labels = edge_labels[edge_labels != 0]
     background = np.isin(labels, edge_labels)
+    if enclosed_hole_min_area and enclosed_hole_min_area > 0:
+        areas = np.bincount(labels.ravel())
+        big = np.flatnonzero(areas >= int(enclosed_hole_min_area))
+        big = big[big != 0]
+        background |= np.isin(labels, big)
     alpha = np.where(background, 0.0, 1.0).astype(np.float32)
     if feather > 0:
         # 边缘羽化：紧邻背景的前景像素按与背景色的距离给出部分透明度，减轻白边
@@ -61,7 +69,7 @@ def decontaminate(rgb: np.ndarray, alpha: np.ndarray, bg: np.ndarray) -> np.ndar
 
 
 def extract_alpha(image: Image.Image, mode: str = "auto", tolerance: float = 18.0,
-                  rembg_model: str = "isnet-anime") -> Tuple[np.ndarray, dict]:
+                  rembg_model: str = "isnet-anime", enclosed_hole_min_area: int = 0) -> Tuple[np.ndarray, dict]:
     """返回 RGBA uint8 (H,W,4) 与说明信息。
 
     mode:
@@ -81,7 +89,8 @@ def extract_alpha(image: Image.Image, mode: str = "auto", tolerance: float = 18.
         if not has_alpha:
             rgba[..., 3] = 255
     elif mode == "solid":
-        alpha, bg = solid_background_alpha(rgba[..., :3], tolerance=tolerance)
+        alpha, bg = solid_background_alpha(rgba[..., :3], tolerance=tolerance,
+                                           enclosed_hole_min_area=enclosed_hole_min_area)
         rgba[..., :3] = decontaminate(rgba[..., :3], alpha, bg)
         rgba[..., 3] = alpha
         info["background_color"] = [float(x) for x in bg]

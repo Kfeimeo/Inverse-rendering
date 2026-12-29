@@ -1,0 +1,91 @@
+{
+  "adapter_version": "1.0.0",
+  "official_entry": "hubconf.py::StableNormal_turbo -> Predictor.__call__",
+  "camera_model_used": "none（单目法线估计，不使用相机参数）",
+  "view_mapping": {
+    "front": "front",
+    "back": "back",
+    "left": "left",
+    "right": "right"
+  },
+  "normal_convention_raw": "StableNormal 官方：RGB=(n+1)/2；相机(屏幕)空间 +X 向左、+Y 向上、+Z 朝向观察者（左手系，同 DSINE）；背景被官方置为 n=(1,1,1) 即白色",
+  "normal_convention_saved": "OpenGL 相机空间：+X 向右、+Y 向上、+Z 朝向相机；float32 单位向量 H×W×3，背景/无效像素为 0；n_saved = n_raw * (-1, 1, 1)；n_world = c2w[:3,:3] @ n_saved",
+  "raw_to_saved_flip": [
+    -1.0,
+    1.0,
+    1.0
+  ],
+  "variant": "turbo",
+  "yoso_version": "yoso-normal-v0-3",
+  "diffusion_version": null,
+  "weights": [
+    "Stable-X/yoso-normal-v0-3"
+  ],
+  "local_cache_dir": null,
+  "device": "cpu",
+  "dtype": "float32",
+  "resolution": 1024,
+  "processing_resolution_effective": 768,
+  "num_inference_steps": null,
+  "data_type": "object",
+  "background_handling": "输入 RGBA：官方用 alpha>128 作前景并合成到白底（hubconf.py:126-149,191-196），未运行分割模型",
+  "seed": 42,
+  "views": {
+    "front": {
+      "normal_png": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/_shared/stablenormal_977c3795ff842eb4/normals/front_normal.png",
+      "normal_cam_npy": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/_shared/stablenormal_977c3795ff842eb4/normals/front_normal_cam.npy",
+      "normal_vis_png": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/_shared/stablenormal_977c3795ff842eb4/normals/front_normal_cam_vis.png",
+      "width": 1024,
+      "height": 1024,
+      "azimuth_deg": 0.0,
+      "elevation_deg": 0.0,
+      "valid_pixels": 179598,
+      "foreground_pixels": 179598,
+      "official_output_resized_back": false,
+      "erode_px": 0
+    },
+    "back": {
+      "normal_png": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/_shared/stablenormal_977c3795ff842eb4/normals/back_normal.png",
+      "normal_cam_npy": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/_shared/stablenormal_977c3795ff842eb4/normals/back_normal_cam.npy",
+      "normal_vis_png": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/_shared/stablenormal_977c3795ff842eb4/normals/back_normal_cam_vis.png",
+      "width": 1024,
+      "height": 1024,
+      "azimuth_deg": 180.0,
+      "elevation_deg": 0.0,
+      "valid_pixels": 179598,
+      "foreground_pixels": 179598,
+      "official_output_resized_back": false,
+      "erode_px": 0
+    },
+    "left": {
+      "normal_png": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/_shared/stablenormal_977c3795ff842eb4/normals/left_normal.png",
+      "normal_cam_npy": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/_shared/stablenormal_977c3795ff842eb4/normals/left_normal_cam.npy",
+      "normal_vis_png": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/_shared/stablenormal_977c3795ff842eb4/normals/left_normal_cam_vis.png",
+      "width": 1024,
+      "height": 1024,
+      "azimuth_deg": 270.0,
+      "elevation_deg": 0.0,
+      "valid_pixels": 138253,
+      "foreground_pixels": 138253,
+      "official_output_resized_back": false,
+      "erode_px": 0
+    },
+    "right": {
+      "normal_png": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/_shared/stablenormal_977c3795ff842eb4/normals/right_normal.png",
+      "normal_cam_npy": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/_shared/stablenormal_977c3795ff842eb4/normals/right_normal_cam.npy",
+      "normal_vis_png": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/_shared/stablenormal_977c3795ff842eb4/normals/right_normal_cam_vis.png",
+      "width": 1024,
+      "height": 1024,
+      "azimuth_deg": 90.0,
+      "elevation_deg": 0.0,
+      "valid_pixels": 138253,
+      "foreground_pixels": 138253,
+      "official_output_resized_back": false,
+      "erode_px": 0
+    }
+  },
+  "notes": [
+    "法线为各视图自身相机(屏幕)空间下的单目估计；模型在透视照片上训练，对正交设定图是近似",
+    "npy 由官方 8-bit PNG 解码得到（量化误差约 0.5° 以内），未绕过官方 Predictor"
+  ]
+}

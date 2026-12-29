@@ -1,0 +1,30 @@
+[lgm] 开始运行 lgm（LGM-Adapted），cache_key=8d65b7c66ba33371ab67
+[lgm] 阶段: preprocess
+[lgm] 阶段: reconstruct
+[lgm] 启动 worker[run]: /home/user/Inverse-rendering/AnimeMV3DBench/envs/lgm/bin/python -u /home/user/Inverse-rendering/AnimeMV3DBench/workers/lgm_worker.py --input /home/user/Inverse-rendering/AnimeMV3DBench/outputs/_cpu_smoke/character_001/lgm/raw/request_run.json --output /home/user/Inverse-rendering/AnimeMV3DBench/outputs/_cpu_smoke/character_001/lgm/raw/response_run.json
+[lgm] 阶段: run:model_load
+[lgm] 阶段: run:preprocess
+[lgm] 阶段: run:geometry
+[lgm] 阶段: run:postprocess
+[lgm] 阶段: run:mesh_extraction
+[lgm] worker[run] 退出码 0，用时 61.3s，进程级峰值显存 None MB
+[lgm] 阶段: postprocess
+[lgm] 阶段: standardize
+[lgm] 阶段: texture_projection
+[lgm] 统一投影纹理: 模式=uv_texture 可见覆盖率=0.737
+[lgm] 阶段: render
+[lgm] 阶段: turntable
+[lgm] 阶段: evaluate
+[lgm] 阶段: done
+[lgm] 结束: status=success 用时 100.6s
+lgm: success  V=16138 F=32276 t=100.6s
+{
+  "status": "success",
+  "output_dir": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/_cpu_smoke/character_001/lgm",
+  "mesh": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/_cpu_smoke/character_001/lgm/geometry/mesh.obj",
+  "textured": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/_cpu_smoke/character_001/lgm/textured/model.glb",
+  "projected": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/_cpu_smoke/character_001/lgm/textured/model_projected.glb",
+  "log": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/_cpu_smoke/character_001/lgm/run.log",
+  "error": null
+}
+exit 0

@@ -31,6 +31,7 @@ pip:
   - pillow==10.3.0
   - safetensors==0.4.2           # transformers 的依赖
   - requests==2.31.0             # dino_wrapper.py:68 `import requests`
+  - setuptools==69.5.1           # torch 2.1.0 的 torch.utils.cpp_extension 需要 pkg_resources（新版 setuptools 已移除；实测缺失会导致 import nvdiffrast 失败）
   - ninja==1.11.1.1              # README「conda install Ninja」：nvdiffrast 0.3.x 首次调用时现场编译 CUDA 插件要用
 pip_extra:
   # requirements.txt 最后一行：git+https://github.com/NVlabs/nvdiffrast/（官方不固定版本）。
@@ -91,3 +92,19 @@ notes: |
     （默认 weights_only=True），worker 已显式传 weights_only=False。
   - 许可证：InstantMesh 代码与权重为 Apache-2.0，但仓库内的 FlexiCubes / 渲染相关文件带 NVIDIA 版权头，
     nvdiffrast 为 NVIDIA Source Code License（仅限非商业研究/评估）。详见 docs/adapters/instantmesh.md 第 10 节。
+
+# ---- GPU 变体的 CUDA Toolkit（仅当环境由 conda / mamba 创建时，由 scripts/setup.py 自动装进环境本身，不改动系统）----
+# 与上面 torch 的 CUDA 版本一致；CUDA 12.1 的 nvcc 不支持 GCC 13（Ubuntu 24.04 默认），因此同时装入 GCC 11。未在真实 GPU 机器上验证过；
+# 想用系统已有的 CUDA Toolkit 时：python scripts/setup.py --method <名称> --cuda-toolkit skip
+conda:
+  channels: ["nvidia/label/cuda-12.1.0", "conda-forge"]
+  packages: ["cuda-toolkit", "gxx_linux-64=11"]
+
+# ---- CPU 变体（scripts/setup.py 在没有 NVIDIA GPU 或加 --cpu 时使用）--------------------------------
+# 只用于冒烟验证适配器：triplane 前向 + FlexiCubes 提取 + 顶点色（不创建 nvdiffrast 上下文、不做 UV 贴图）。
+# 需要同时在 configs/instantmesh.yaml 里设 allow_cpu: true、params.texture_mode: vertex_color，并调小 params.grid_res。
+cpu:
+  pip_extra:
+    - "{python} -m pip install \"git+https://github.com/NVlabs/nvdiffrast.git@729261dc64c4241ea36efda84fbf532cc8b425b8\""
+  post_install:
+    - "cd {repo} && {python} -c \"import torch, torchvision, transformers, einops, omegaconf, xatlas, trimesh, cv2; from src.models.lrm_mesh import InstantMesh; from src.utils.camera_util import spherical_camera_pose, FOV_to_intrinsics; print(torch.__version__, transformers.__version__)\""

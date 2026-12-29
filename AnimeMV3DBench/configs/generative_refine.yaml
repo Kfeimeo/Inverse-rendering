@@ -55,10 +55,10 @@ params:
   #   L_edge        (边长 / 平均边长 - 1)^2 的均值
   optimize:
     backend: auto                # auto | nvdiffrast | cpu
-    iterations: 200
+    iterations: 100
     render_resolution: 512       # 优化时的渲染分辨率（目标法线 / mask 缩放到该分辨率）
     lambda_normal: 1.0
-    lambda_mask: 1.0
+    lambda_mask: 3.0           # 轮廓来自输入 mask（可靠），法线来自单目估计（有噪声），所以轮廓权重更高
     lambda_lap: 0.1
     lambda_edge: 0.1
     silhouette_mode: auto        # auto：nvdiffrast → antialias；CPU → sdf
@@ -70,7 +70,7 @@ params:
     betas: [0.8, 0.8, 0.0]
     gammas: [0.0, 0.0, 0.0]
     nu_ref: 0.3
-    edge_len_lims: [0.004, 0.02]  # 官方示例是 [0.01, 0.15]（单位球）；这里角色高度为 1，512 像素下 1 像素约 0.0023
+    edge_len_lims: [0.005, 0.02]  # 官方示例是 [0.01, 0.15]（单位球）；这里角色高度为 1，512 像素下 1 像素约 0.0023
     edge_len_tol: 0.5
     gain: 0.2
     optimizer_laplacian_weight: 0.02
@@ -78,7 +78,7 @@ params:
     grad_lim: 10.0
     remesh_interval: 1
     local_edgelen: true
-    init_ref_len: 0.01           # 精修已有细节的网格：初始参考边长取较小值，避免先把细节坍缩掉（null = 官方行为）
+    init_ref_len: 0.01          # 初始参考边长；null = 官方行为（从 edge_len_lims 上限开始，先粗后细，会先坍缩掉初始网格的细节）
     adam_lr: 0.001               # 固定拓扑模式的学习率
     save_interval: 50            # 中间网格保存间隔（0 = 不保存）
     log_interval: 10

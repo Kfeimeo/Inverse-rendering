@@ -214,9 +214,11 @@ def visual_hull(
     smooth_iterations: int = 0,
     bounds: Optional[np.ndarray] = None,
     chunk_voxels: int = 4_000_000,
+    mask_threshold: float = 0.5,
 ) -> Tuple[MeshData, Dict[str, Any]]:
     """一步完成雕刻 + 提取 + 可选平滑。返回 (网格, 信息)。"""
-    grid = carve(masks, cameras, resolution, bounds, mode, max_violations, tolerance_px, chunk_voxels)
+    grid = carve(masks, cameras, resolution, bounds, mode, max_violations, tolerance_px, chunk_voxels,
+                 mask_threshold=mask_threshold)
     mesh = extract_mesh(grid)
     mesh = taubin_smooth(mesh, smooth_iterations)
     info = {
@@ -224,7 +226,7 @@ def visual_hull(
         "voxel_size": float(grid["voxel_size"]), "bounds": np.asarray(grid["bounds"]).tolist(),
         "mode": mode, "max_violations": int(max_violations) if mode == "tolerant" else 0,
         "tolerance_px": float(tolerance_px) if mode == "tolerant" else 0.0,
-        "smooth_iterations": int(smooth_iterations),
+        "smooth_iterations": int(smooth_iterations), "mask_threshold": float(mask_threshold),
         "occupied_volume": float((grid["field"] > 0).sum() * grid["voxel_size"] ** 3),
     }
     return mesh, info

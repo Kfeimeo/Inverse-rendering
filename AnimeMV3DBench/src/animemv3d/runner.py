@@ -83,7 +83,7 @@ class BenchmarkRunner:
     def environment_table(self, methods: Optional[Sequence[str]] = None, refresh: bool = False):
         from .environment import environment_table
 
-        return environment_table(list(methods or self.methods), refresh)
+        return environment_table(list(methods or self.methods), refresh, factory=self.create_pipeline)
 
     def output_dir(self, sample: ReconstructionInput, method: str) -> Path:
         return self.output_root / sample.name / method
@@ -320,7 +320,8 @@ class BenchmarkRunner:
         for res in results.values():
             if not res.ok:
                 continue
-            has_deep = res.metadata.get("deep_metrics_done", False)
+            # 上次有深度指标因依赖 / 权重不可用而缺失时，下次会重新尝试
+            has_deep = res.metadata.get("deep_metrics_done", False) and not res.metadata.get("deep_metrics_unavailable")
             if deep and not has_deep:
                 m = evaluate_result(res, prepared, self.cfg, deep=True)
                 m["performance"] = performance_summary(res)

@@ -179,7 +179,7 @@ class NormalGuidedPipeline(WorkerPipeline):
         t = np.clip(dist / vmax, 0.0, 1.0)[:, None]
         cold, hot = np.array([[0.93, 0.93, 0.93]]), np.array([[0.85, 0.10, 0.10]])
         heat = MeshData(vertices=after.vertices, faces=after.faces,
-                        vertex_colors=np.concatenate([(cold * (1 - t) + hot * t), np.ones((len(t), 1))], axis=1))
+                        vertex_colors=cold * (1 - t) + hot * t)
         rcfg = ctx.cfg.get("render", {})
         size, ss = int(rcfg.get("resolution", 512)), int(rcfg.get("supersample", 2))
         names = ["front", "front_left", "left", "back", "right"]

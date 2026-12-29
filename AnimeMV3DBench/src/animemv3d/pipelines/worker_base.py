@@ -31,6 +31,26 @@ class WorkerError(RuntimeError):
     pass
 
 
+def toolchain_env(py, base: Dict[str, str]) -> Dict[str, str]:
+    """给 worker 子进程补上“不激活环境也能用”的工具链变量（与 scripts/setup.py 中的同名函数一致）。
+
+    很多模型的 CUDA 扩展是第一次运行时现场编译的（nvdiffrast 0.3.x、nerfacc、kiui.gridencoder ...），
+    需要在 PATH 里找到 ninja / nvcc / g++，并通过 CUDA_HOME 找到头文件。
+    """
+    env = dict(base)
+    bindir = Path(py).parent
+    prefix = bindir.parent
+    env["PATH"] = f"{bindir}{os.pathsep}{env.get('PATH', '')}"
+    if (bindir / "nvcc").exists():
+        env["CUDA_HOME"] = env["CUDA_PATH"] = str(prefix)
+    gcc, gxx = bindir / "x86_64-conda-linux-gnu-gcc", bindir / "x86_64-conda-linux-gnu-g++"
+    if gcc.exists() and gxx.exists():
+        env["CC"], env["CXX"] = str(gcc), str(gxx)
+        if (bindir / "nvcc").exists():
+            env["NVCC_PREPEND_FLAGS"] = f"-ccbin {gcc}"
+    return env
+
+
 class WorkerPipeline(BasePipeline):
     """通过 ``workers/*_worker.py`` 在独立环境中运行的 Pipeline。"""
 
@@ -146,6 +166,7 @@ class WorkerPipeline(BasePipeline):
                     "HF_HUB_CACHE": str(self.checkpoint_dir / "hf_home" / "hub"),
                     "TORCH_HOME": str(self.checkpoint_dir / "torch_home"),
                     "ANIMEMV3D_ROOT": str(PROJECT_ROOT)})
+        env = toolchain_env(py, env)    # 环境自己的 bin（ninja / nvcc / gcc）优先，供运行时现场编译的扩展使用
         env.pop("PYTHONPATH", None)     # 不把主环境的包路径泄漏给模型环境
         env.pop("PYTHONHOME", None)
         ctx.log(f"启动 worker[{tag}]: {' '.join(cmd)}")
@@ -174,7 +195,9 @@ class WorkerPipeline(BasePipeline):
                 tail.append(line)
                 tail = tail[-40:]
                 if line.startswith("[[STAGE]]"):
-                    ctx.current_stage = f"{tag}:{line[len('[[STAGE]]'):].strip()}"
+                    st = line[len("[[STAGE]]"):].strip()
+                    if not st.startswith("done"):          # "done:<status>" 只是 worker 的结束标记
+                        ctx.stage(f"{tag}:{st}")
                 ctx.peak_vram_mb = monitor.peak_mb
                 ctx.notify()
         code = proc.wait()

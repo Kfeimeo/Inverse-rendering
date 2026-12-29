@@ -147,15 +147,19 @@ def generate_test_dataset(
     fov_y_deg: float = 30.0,
     novel_elevations: Tuple[float, ...] = (25.0,),
     overwrite: bool = False,
+    shading: str = "unlit",
 ) -> Dict[str, Any]:
     """生成合成测试数据：四视图输入 + 未见视角参考图 + ground_truth.glb。
 
     输入图故意不做完美对齐（每个视图有不同的平移与留白），用来检验预处理。
+    shading："unlit" = 纯色平涂（默认）；"textured" = 带固定灯光的明暗（给单目法线模型提供明暗线索）。
     """
     from PIL import Image
 
     from ..rendering.renderer import render_mesh
 
+    if shading not in ("unlit", "textured"):
+        raise ValueError("shading 只能是 unlit 或 textured")
     inputs_dir, ground_truth_dir = Path(inputs_dir), Path(ground_truth_dir)
     marker = inputs_dir / "cameras.json"
     if marker.exists() and not overwrite:
@@ -169,7 +173,7 @@ def generate_test_dataset(
     offsets = {"front": (0, 0), "back": (14, -9), "left": (-21, 6), "right": (9, 12)}
     for name in ("front", "back", "left", "right"):
         cam = make_camera(view_azimuth(name, convention), 0.0, camera_type, size, size, ortho_scale, fov_y_deg, name=name)
-        img = render_mesh(mesh, cam, "unlit", supersample=3, background=None)
+        img = render_mesh(mesh, cam, shading, supersample=3, background=None)
         dx, dy = offsets[name]
         img = np.roll(np.roll(img, dy, axis=0), dx, axis=1)       # 人为平移，模拟未对齐的设定图
         Image.fromarray(img).save(inputs_dir / f"{name}.png")
@@ -185,7 +189,7 @@ def generate_test_dataset(
             n = f"{name}_el{int(el)}"
             novel[n] = make_camera(view_azimuth(name, convention), el, camera_type, 512, 512, ortho_scale, fov_y_deg, name=n)
     for name, cam in novel.items():
-        img = render_mesh(mesh, cam, "unlit", supersample=3, background=None)
+        img = render_mesh(mesh, cam, shading, supersample=3, background=None)
         Image.fromarray(img).save(ground_truth_dir / "novel_views" / f"{name}.png")
     with open(ground_truth_dir / "novel_views" / "cameras.json", "w", encoding="utf-8") as f:
         json.dump({k: c.to_dict() for k, c in novel.items()}, f, ensure_ascii=False, indent=2)
@@ -196,6 +200,7 @@ def generate_test_dataset(
         "description": "程序生成的合成测试角色（仅用于验证框架，不是任何模型的输出）",
         "synthetic": True,
         "variant": int(variant),
+        "shading": shading,
         "camera_type": camera_type,
         "left_right_convention": convention,
         "views": {},
@@ -206,7 +211,7 @@ def generate_test_dataset(
         f.write(
             "# 合成测试角色的 Ground Truth\n\n"
             "- `ground_truth.glb`：程序生成的 GT 网格（高度 1、包围盒居中、+Y 上、面朝 +Z）。\n"
-            "- `novel_views/`：GT 在未见视角下的 unlit 渲染与对应相机。\n\n"
+            f"- `novel_views/`：GT 在未见视角下的 {shading} 渲染与对应相机。\n\n"
             "由 `animemv3d.utils.synthetic.generate_test_dataset` 生成，仅用于验证框架。\n"
         )
     return meta

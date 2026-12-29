@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -117,7 +118,17 @@ def _load(name: str, cfg: Dict[str, Any]):
         if name == "lpips":
             import lpips
 
-            model = lpips.LPIPS(net=cfg.get("lpips_net", "alex"), verbose=False).to(dev).eval()
+            net = cfg.get("lpips_net", "alex")
+            try:
+                model = lpips.LPIPS(net=net, verbose=False)
+            except Exception:
+                # lpips 自带的线性层权重是旧格式（PyTorch 1.6 之前的序列化），在 torch>=2.6 默认的
+                # weights_only=True 下无法读取。这里改为手动读取 **lpips 包内自带** 的权重文件
+                #（与已安装的 lpips 代码同一来源），骨干网络仍由 torchvision 按官方权重加载。
+                model = lpips.LPIPS(net=net, verbose=False, pretrained=False)
+                wpath = Path(lpips.__file__).parent / "weights" / "v0.1" / f"{net}.pth"
+                model.load_state_dict(torch.load(str(wpath), map_location="cpu", weights_only=False), strict=False)
+            model = model.to(dev).eval()
             _MODELS[name] = (model, None, dev)
         elif name == "clip":
             from transformers import CLIPModel, CLIPProcessor

@@ -257,8 +257,11 @@ def repo_status(mcfg: Dict[str, Any]) -> Tuple[Optional[bool], str]:
     return (not problems), "; ".join(problems)
 
 
-def method_status(method: str, refresh: bool = False) -> Dict[str, Any]:
-    """单个方法的环境状态。Available 表示“可以尝试运行”，不代表已经跑通。"""
+def method_status(method: str, refresh: bool = False, factory=None) -> Dict[str, Any]:
+    """单个方法的环境状态。Available 表示“可以尝试运行”，不代表已经跑通。
+
+    factory：可选的 ``method -> pipeline`` 构造函数（BenchmarkRunner 用它带上自己的参数覆盖）。
+    """
     from .registry import PipelineRegistry
 
     row: Dict[str, Any] = {"Method": method, "Installed": False, "Weights": None, "CUDA": None,
@@ -267,7 +270,7 @@ def method_status(method: str, refresh: bool = False) -> Dict[str, Any]:
         row["Reason"] = "未注册的 Pipeline"
         return row
     try:
-        pipe = PipelineRegistry.create(method)
+        pipe = factory(method) if factory else PipelineRegistry.create(method)
         st = pipe.status(refresh=refresh) if hasattr(pipe, "status") else None
         if st is not None:
             row.update(st)
@@ -280,11 +283,11 @@ def method_status(method: str, refresh: bool = False) -> Dict[str, Any]:
     return row
 
 
-def environment_table(methods: List[str], refresh: bool = False):
+def environment_table(methods: List[str], refresh: bool = False, factory=None):
     """Notebook 用：返回 ``Method | Installed | Weights | CUDA | Available | Reason`` 的 DataFrame。"""
     import pandas as pd
 
-    rows = [method_status(m, refresh) for m in methods]
+    rows = [method_status(m, refresh, factory) for m in methods]
     df = pd.DataFrame(rows, columns=["Method", "Installed", "Weights", "CUDA", "Available", "Reason"])
 
     def fmt(v):

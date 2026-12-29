@@ -98,6 +98,13 @@ notes: |
   预计内存 10 GB 左右、每视图几十秒到数分钟（估算值，未实测）。variant=full 在 CPU 上不可用
   （官方 DINOv2_Encoder 硬编码 cuda）。
 
+# ---- GPU 变体的 CUDA Toolkit（仅当环境由 conda / mamba 创建时，由 scripts/setup.py 自动装进环境本身，不改动系统）----
+# 与上面 torch 的 CUDA 版本一致；CUDA 12.1 的 nvcc 不支持 GCC 13（Ubuntu 24.04 默认），因此同时装入 GCC 11。未在真实 GPU 机器上验证过；
+# 想用系统已有的 CUDA Toolkit 时：python scripts/setup.py --method <名称> --cuda-toolkit skip
+conda:
+  channels: ["nvidia/label/cuda-12.1.0", "conda-forge"]
+  packages: ["cuda-toolkit", "gxx_linux-64=11"]
+
 # ---- CPU 变体（scripts/setup.py 在没有 NVIDIA GPU 或加 --cpu 时使用）--------------------------------
 # 只能跑：StableNormal turbo（float32，很慢）+ 软件光栅化后端的网格优化。不安装 nvdiffrast（没有 CPU 实现）。
 cpu:

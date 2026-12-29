@@ -160,7 +160,8 @@ def preprocess_views(
     for vname, src in images.items():
         img = load_image(src) if not isinstance(src, Image.Image) else src
         sources[vname] = str(src) if not isinstance(src, Image.Image) else None
-        arr, info = extract_alpha(img, pp["remove_background"], pp["background_tolerance"], pp["rembg_model"])
+        arr, info = extract_alpha(img, pp["remove_background"], pp["background_tolerance"], pp["rembg_model"],
+                                  int(pp.get("background_hole_min_area", 0) or 0))
         rgba[vname] = arr
         infos[vname] = info
     bboxes = {k: foreground_bbox(v[..., 3], pp["alpha_threshold"]) for k, v in rgba.items()}

@@ -1,0 +1,49 @@
+[10:29:42] 开始运行 generative_refine（Generative-Refine (exp.)），cache_key=9d4699a0df7a7b7a43e7
+[10:29:42] 阶段: preprocess
+[10:29:42] 阶段: reconstruct
+[10:29:42] 阶段: init
+[10:29:42] 初始化方法 instantmesh：输出目录 /home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh（存在相同哈希的缓存时直接复用）
+[10:29:42] 初始化结果: from_cache=True V=9792 F=19568
+[10:29:42] 阶段: normals
+[10:29:42] 复用已缓存的 StableNormal 法线: /home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/_shared/stablenormal_977c3795ff842eb4
+[10:29:42] 阶段: optimize
+[10:29:42] 启动 worker[optimize]: /home/user/Inverse-rendering/AnimeMV3DBench/envs/normal/bin/python -u /home/user/Inverse-rendering/AnimeMV3DBench/workers/normal_worker.py --input /home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/raw/optimize/request_optimize.json --output /home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/raw/optimize/response_optimize.json
+    | [[STAGE]] optimize_setup
+[10:29:43] 阶段: optimize:optimize_setup
+    | [[STAGE]] setup
+[10:29:43] 阶段: optimize:setup
+    | [worker] [optimize] 后端=cpu-numba-rasterizer 轮廓损失=sdf 重网格化=True 视图=['front', 'back', 'left', 'right']（含法线 4 个） 分辨率=512x512 初始网格 V=9792 F=19568
+    | [[STAGE]] optimize_loop
+[10:29:46] 阶段: optimize:optimize_loop
+    | [[STAGE]] optimize
+[10:29:46] 阶段: optimize:optimize
+    | [worker] [optimize] it=   0 total=0.34012 normal=0.25193 mask=0.02465 lap=0.0601 edge=0.0823 IoU=0.9043 V=9792 F=19568
+    | /home/user/Inverse-rendering/AnimeMV3DBench/third_party/continuous-remeshing/core/remesh.py:352: UserWarning: Using torch.cross without specifying the dim arg is deprecated.
+    | Please either pass the dim explicitly or simply use torch.linalg.cross.
+    | The default value of dim will change to agree with that of linalg.cross in a future release. (Triggered internally at ../aten/src/ATen/native/Cross.cpp:63.)
+    |   n = torch.cross(e1,cl) + torch.cross(cr,e1) #sum of old normal vectors
+    | [worker] [optimize] it=  10 total=0.21397 normal=0.14744 mask=0.01343 lap=0.1657 edge=0.0968 IoU=0.9628 V=8950 F=17888
+    | [worker] [optimize] it=  20 total=0.19558 normal=0.13386 mask=0.01180 lap=0.1576 edge=0.1055 IoU=0.9687 V=8612 F=17212
+    | [worker] [optimize] it=  30 total=0.18547 normal=0.12441 mask=0.01126 lap=0.1478 edge=0.1249 IoU=0.9755 V=9318 F=18624
+    | [worker] [optimize] it=  40 total=0.18423 normal=0.12171 mask=0.01064 lap=0.1464 edge=0.1597 IoU=0.9782 V=11281 F=22550
+    | [worker] [optimize] it=  50 total=0.18697 normal=0.12191 mask=0.01021 lap=0.1460 edge=0.1983 IoU=0.9791 V=13939 F=27866
+    | [worker] [optimize] it=  60 total=0.19033 normal=0.12317 mask=0.00980 lap=0.1475 edge=0.2301 IoU=0.9808 V=17173 F=34334
+    | [worker] [optimize] it=  70 total=0.19025 normal=0.12100 mask=0.00969 lap=0.1502 edge=0.2516 IoU=0.9807 V=20576 F=41140
+    | [worker] [optimize] it=  80 total=0.18736 normal=0.11705 mask=0.00967 lap=0.1497 edge=0.2634 IoU=0.9819 V=24359 F=48706
+    | [worker] [optimize] it=  90 total=0.19145 normal=0.12210 mask=0.00921 lap=0.1472 edge=0.2699 IoU=0.9825 V=27984 F=55956
+    | [worker] [optimize] it=  99 total=0.19132 normal=0.12026 mask=0.00945 lap=0.1506 edge=0.2766 IoU=0.9819 V=31288 F=62564
+    | [[STAGE]] optimize_export
+[10:33:26] 阶段: optimize:optimize_export
+    | [[STAGE]] export
+[10:33:26] 阶段: optimize:export
+    | [[STAGE]] done:success
+[10:33:28] worker[optimize] 退出码 0，用时 226.3s，进程级峰值显存 None MB
+[10:33:28] 阶段: postprocess
+[10:33:28] 阶段: standardize
+[10:33:29] 阶段: texture_projection
+[10:33:52] 统一投影纹理: 模式=uv_texture 可见覆盖率=0.763
+[10:33:52] 阶段: render
+[10:34:02] 阶段: turntable
+[10:34:18] 阶段: evaluate
+[10:34:30] 阶段: done
+[10:34:30] 结束: status=success 用时 287.9s

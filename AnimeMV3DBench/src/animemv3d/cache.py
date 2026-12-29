@@ -73,7 +73,11 @@ def archive_existing(output_dir) -> Optional[Path]:
             tag = (json.loads(rj.read_text(encoding="utf-8")).get("cache_key") or tag)[:10] + "_" + tag
         except Exception:
             pass
-    dest = out.parent / "_archive" / f"{out.name}_{tag}"
+    base = out.parent / "_archive" / f"{out.name}_{tag}"
+    dest, n = base, 1
+    while dest.exists():          # 同一秒内多次归档：追加序号，绝不移进已有的归档目录
+        n += 1
+        dest = base.with_name(f"{base.name}_{n}")
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(out), str(dest))
     return dest

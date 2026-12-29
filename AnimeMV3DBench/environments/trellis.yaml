@@ -133,3 +133,10 @@ notes: |
   - 许可证：TRELLIS 本身为 MIT，但 nvdiffrast（NVIDIA Source Code License）、diff-gaussian-rasterization 与
     diffoctreerast（Inria/MPII Gaussian-Splatting License）都**仅限非商业的研究/评估用途**；
     pymeshfix 0.17.0 为 GPLv3、igraph 为 GPL、plyfile 为 GPLv3+、easydict 为 LGPLv3。详见 docs/adapters/trellis.md 第 7 节。
+
+# ---- GPU 变体的 CUDA Toolkit（仅当环境由 conda / mamba 创建时，由 scripts/setup.py 自动装进环境本身，不改动系统）----
+# 与上面 torch 的 CUDA 版本一致；CUDA 11.8 的 nvcc 不支持 GCC 13（Ubuntu 24.04 默认），因此同时装入 GCC 11。未在真实 GPU 机器上验证过；
+# 想用系统已有的 CUDA Toolkit 时：python scripts/setup.py --method <名称> --cuda-toolkit skip
+conda:
+  channels: ["nvidia/label/cuda-11.8.0", "conda-forge"]
+  packages: ["cuda-toolkit", "gxx_linux-64=11"]

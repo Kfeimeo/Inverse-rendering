@@ -1,0 +1,288 @@
+{
+  "method_name": "visual_hull",
+  "status": "success",
+  "sample_name": "character_001",
+  "display_name": "Visual Hull",
+  "output_dir": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull",
+  "mesh_path": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/geometry/mesh.obj",
+  "textured_mesh_path": null,
+  "projected_mesh_path": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/textured/model_projected.glb",
+  "raw_mesh_path": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/raw/mesh_raw.ply",
+  "raw_textured_mesh_path": null,
+  "gaussian_path": null,
+  "texture_paths": [
+    "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/textured/textures/projected_0.png"
+  ],
+  "normal_paths": [],
+  "render_paths": {
+    "textured": {
+      "front": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/front.png",
+      "front_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/novel_views/front_left.png",
+      "left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/left.png",
+      "back_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/novel_views/back_left.png",
+      "back": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/back.png",
+      "back_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/novel_views/back_right.png",
+      "right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/right.png",
+      "front_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/novel_views/front_right.png",
+      "front_el+30": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/novel_views/front_el+30.png",
+      "back_left_el+30": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/novel_views/back_left_el+30.png",
+      "front_el-20": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/novel_views/front_el-20.png",
+      "back_left_el-20": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/novel_views/back_left_el-20.png"
+    },
+    "unlit": {
+      "front": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/unlit/front.png",
+      "front_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/unlit/front_left.png",
+      "left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/unlit/left.png",
+      "back_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/unlit/back_left.png",
+      "back": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/unlit/back.png",
+      "back_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/unlit/back_right.png",
+      "right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/unlit/right.png",
+      "front_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/unlit/front_right.png"
+    },
+    "clay": {
+      "front": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/clay/front.png",
+      "front_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/clay/front_left.png",
+      "left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/clay/left.png",
+      "back_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/clay/back_left.png",
+      "back": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/clay/back.png",
+      "back_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/clay/back_right.png",
+      "right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/clay/right.png",
+      "front_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/clay/front_right.png"
+    },
+    "normal": {
+      "front": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/normal/front.png",
+      "front_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/normal/front_left.png",
+      "left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/normal/left.png",
+      "back_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/normal/back_left.png",
+      "back": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/normal/back.png",
+      "back_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/normal/back_right.png",
+      "right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/normal/right.png",
+      "front_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/normal/front_right.png"
+    },
+    "depth": {
+      "front": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/depth/front.png",
+      "front_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/depth/front_left.png",
+      "left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/depth/left.png",
+      "back_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/depth/back_left.png",
+      "back": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/depth/back.png",
+      "back_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/depth/back_right.png",
+      "right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/depth/right.png",
+      "front_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/depth/front_right.png"
+    },
+    "silhouette": {
+      "front": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/silhouette/front.png",
+      "front_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/silhouette/front_left.png",
+      "left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/silhouette/left.png",
+      "back_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/silhouette/back_left.png",
+      "back": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/silhouette/back.png",
+      "back_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/silhouette/back_right.png",
+      "right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/silhouette/right.png",
+      "front_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/silhouette/front_right.png"
+    },
+    "wireframe": {
+      "front": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/wireframe/front.png",
+      "front_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/wireframe/front_left.png",
+      "left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/wireframe/left.png",
+      "back_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/wireframe/back_left.png",
+      "back": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/wireframe/back.png",
+      "back_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/wireframe/back_right.png",
+      "right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/wireframe/right.png",
+      "front_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/renders/wireframe/front_right.png"
+    }
+  },
+  "preview_path": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/preview.png",
+  "turntable_path": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/turntable.mp4",
+  "viewer_path": null,
+  "runtime_seconds": 55.76949428399985,
+  "timings": {
+    "stage_preprocess": 0.2553302669994082,
+    "stage_reconstruct": 4.45100004071719e-05,
+    "stage_geometry": 2.462707380000211,
+    "stage_postprocess": 0.01669116099947132,
+    "stage_standardize": 0.20460546000049362,
+    "stage_texture_projection": 26.752683748999516,
+    "stage_render": 9.791200098000445,
+    "stage_turntable": 10.401189999999588,
+    "stage_evaluate": 5.880939605999629,
+    "method_total": 2.4626731549997203,
+    "model_load": 0.0,
+    "geometry": 2.4623388999998497,
+    "inference": 2.4623388999998497
+  },
+  "peak_vram_mb": null,
+  "vertex_count": 106420,
+  "face_count": 212836,
+  "seed": 42,
+  "config": {
+    "params": {
+      "resolution": 256,
+      "mode": "strict",
+      "max_violations": 1,
+      "tolerance_px": 2.0,
+      "smooth_iterations": 0,
+      "chunk_voxels": 4000000,
+      "mask_threshold": 0.5
+    },
+    "method_config": {
+      "method": "visual_hull",
+      "display_name": "Visual Hull",
+      "env": "main",
+      "requires_cuda": false,
+      "supported_views": {
+        "min": 2
+      },
+      "params": {
+        "resolution": 256,
+        "mode": "strict",
+        "max_violations": 1,
+        "tolerance_px": 2.0,
+        "smooth_iterations": 0,
+        "chunk_voxels": 4000000,
+        "mask_threshold": 0.5
+      }
+    }
+  },
+  "error_message": null,
+  "log_path": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/visual_hull/run.log",
+  "metrics": {
+    "texture_source": "projected",
+    "in_psnr_fg": 30.20241246124529,
+    "in_ssim_fg": 0.9781349003314972,
+    "in_lpips_fg": 0.028542029205709696,
+    "in_clip_sim": 0.9641521722078323,
+    "in_dino_sim": 0.9568907767534256,
+    "in_mask_iou": 0.9930602822475174,
+    "nv_psnr_fg": 9.533472993845017,
+    "nv_ssim_fg": 0.6932362616062164,
+    "nv_lpips_fg": 0.3555500308672587,
+    "nv_clip_sim": 0.9185614287853241,
+    "nv_dino_sim": 0.7175431052843729,
+    "nv_mask_iou": 0.7247310996805275,
+    "proj_in_psnr_fg": 30.20241246124529,
+    "proj_in_ssim_fg": 0.9781349003314972,
+    "proj_in_lpips_fg": 0.028542029205709696,
+    "proj_in_clip_sim": 0.9641521722078323,
+    "proj_in_dino_sim": 0.9568907767534256,
+    "proj_in_mask_iou": 0.9930602822475174,
+    "proj_nv_psnr_fg": 9.533472993845017,
+    "proj_nv_ssim_fg": 0.6932362616062164,
+    "proj_nv_lpips_fg": 0.3555500308672587,
+    "proj_nv_clip_sim": 0.9185614287853241,
+    "proj_nv_dino_sim": 0.7175431052843729,
+    "proj_nv_mask_iou": 0.7247310996805275,
+    "geo_chamfer_l1": 0.0422399182805801,
+    "geo_chamfer_l2sq": 0.00196023330249559,
+    "geo_fscore@0.01": 0.4418273442215315,
+    "geo_fscore@0.02": 0.6099148757241942,
+    "geo_fscore@0.05": 0.8870232076667284,
+    "geo_precision@0.02": 0.57107,
+    "geo_recall@0.02": 0.65443,
+    "geo_normal_consistency": 0.7663792936759389,
+    "geo_volumetric_iou": 0.6484650812709449,
+    "geo_icp_chamfer_l1": 0.04298284805131562,
+    "geo_icp_fscore@0.02": 0.608025505946291,
+    "geo_silhouette_iou": 0.8334008608128756,
+    "time_model_load_s": 0.0,
+    "time_preprocess_s": null,
+    "time_geometry_s": 2.4623388999998497,
+    "time_texture_s": null,
+    "time_postprocess_s": null,
+    "time_inference_s": 2.4623388999998497,
+    "time_method_s": 2.4626731549997203,
+    "time_total_s": 55.76949428399985,
+    "peak_vram_torch_allocated_mb": null,
+    "peak_vram_torch_reserved_mb": null,
+    "peak_vram_process_mb": null,
+    "peak_vram_mb": null,
+    "gpu_name": null,
+    "vertex_count": 106420,
+    "face_count": 212836,
+    "file_size_mb": 7.735494613647461
+  },
+  "metadata": {
+    "ground_truth_dir": "/home/user/Inverse-rendering/AnimeMV3DBench/data/ground_truth/character_001",
+    "texture_projection": {
+      "mode": "uv_texture",
+      "texture_size": 1024,
+      "texel_visible_ratio": 0.6634503002719953,
+      "uv_charts_vertex_count": 135343,
+      "padding_px": 8,
+      "params": {
+        "depth_tolerance": 0.012,
+        "cos_min": 0.1,
+        "cos_power": 4.0,
+        "edge_px": 3.0,
+        "alpha_min": 0.5,
+        "blend": "weighted",
+        "sharpness": 1.0
+      },
+      "visible_coverage": 0.65742,
+      "per_view_coverage": {
+        "front": 0.20564,
+        "back": 0.17888,
+        "left": 0.14017,
+        "right": 0.14507
+      },
+      "n_samples": 100000
+    },
+    "display_texture": "projected",
+    "mesh_stats": {
+      "vertex_count": 106420,
+      "face_count": 212836,
+      "bounds_min": [
+        -0.24586397046223282,
+        -0.5009191181045025,
+        -0.18575373175553983
+      ],
+      "bounds_max": [
+        0.2469980031251907,
+        0.4997702434659004,
+        0.1869660392403602
+      ],
+      "watertight": true,
+      "connected_components": 3,
+      "has_texture": false,
+      "has_vertex_colors": false,
+      "surface_area": 1.568157653636935
+    },
+    "visual_hull": {
+      "resolution": 256,
+      "grid_dims": [
+        144,
+        258,
+        108
+      ],
+      "voxel_size": 0.004248046875,
+      "bounds": [
+        [
+          -0.3,
+          -0.54375,
+          -0.22500000000000003
+        ],
+        [
+          0.29999999999999993,
+          0.54375,
+          0.22499999999999998
+        ]
+      ],
+      "mode": "strict",
+      "max_violations": 0,
+      "tolerance_px": 0.0,
+      "smooth_iterations": 0,
+      "occupied_volume": 0.053501897984999214
+    },
+    "camera_model_used": "orthographic",
+    "n_views": 4,
+    "views_used": [
+      "front",
+      "back",
+      "left",
+      "right"
+    ],
+    "extra_files": {},
+    "deep_metrics_done": true,
+    "deep_metrics_unavailable": null
+  },
+  "cache_key": "d122b2a5ff82354b7892",
+  "from_cache": true
+}

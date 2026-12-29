@@ -118,3 +118,10 @@ notes: |
     worker 改放到 <checkpoint_dir>/flex_gemm_autotune_cache.json，避免往 third_party/ 里写文件。
   - transformers 需要带 DINOv3ViTModel 的版本（官方固定 4.57.3），不要和其它模型共用旧版 transformers 环境。
   - 官方 GLB 的贴图是 WebP（EXT_texture_webp）；主环境的加载器若不支持，可用 worker 额外导出的 textured_png.glb。
+
+# ---- GPU 变体的 CUDA Toolkit（仅当环境由 conda / mamba 创建时，由 scripts/setup.py 自动装进环境本身，不改动系统）----
+# 与上面 torch 的 CUDA 版本一致。未在真实 GPU 机器上验证过；
+# 想用系统已有的 CUDA Toolkit 时：python scripts/setup.py --method <名称> --cuda-toolkit skip
+conda:
+  channels: ["nvidia/label/cuda-12.4.0", "conda-forge"]
+  packages: ["cuda-toolkit"]

@@ -1,0 +1,29 @@
+[instantmesh] 开始运行 instantmesh（InstantMesh-Adapted），cache_key=33d28c926ea30b09f64b
+[instantmesh] 阶段: preprocess
+[instantmesh] 阶段: reconstruct
+[instantmesh] 启动 worker[run]: /home/user/Inverse-rendering/AnimeMV3DBench/envs/instantmesh/bin/python -u /home/user/Inverse-rendering/AnimeMV3DBench/workers/instantmesh_worker.py --input /home/user/Inverse-rendering/AnimeMV3DBench/outputs/_cpu_smoke/character_001/instantmesh/raw/request_run.json --output /home/user/Inverse-rendering/AnimeMV3DBench/outputs/_cpu_smoke/character_001/instantmesh/raw/response_run.json
+[instantmesh] 阶段: run:model_load
+[instantmesh] 阶段: run:preprocess
+[instantmesh] 阶段: run:geometry
+[instantmesh] 阶段: run:postprocess
+[instantmesh] worker[run] 退出码 0，用时 66.0s，进程级峰值显存 None MB
+[instantmesh] 阶段: postprocess
+[instantmesh] 阶段: standardize
+[instantmesh] 阶段: texture_projection
+[instantmesh] 统一投影纹理: 模式=uv_texture 可见覆盖率=0.863
+[instantmesh] 阶段: render
+[instantmesh] 阶段: turntable
+[instantmesh] 阶段: evaluate
+[instantmesh] 阶段: done
+[instantmesh] 结束: status=success 用时 108.4s
+instantmesh: success  V=9792 F=19568 t=108.4s
+{
+  "status": "success",
+  "output_dir": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/_cpu_smoke/character_001/instantmesh",
+  "mesh": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/_cpu_smoke/character_001/instantmesh/geometry/mesh.obj",
+  "textured": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/_cpu_smoke/character_001/instantmesh/textured/model.glb",
+  "projected": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/_cpu_smoke/character_001/instantmesh/textured/model_projected.glb",
+  "log": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/_cpu_smoke/character_001/instantmesh/run.log",
+  "error": null
+}
+exit 0

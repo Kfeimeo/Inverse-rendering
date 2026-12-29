@@ -26,7 +26,8 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _bootstrap  # noqa: E402,F401  （缺依赖时自动改用 envs/main 的解释器）
 
 from animemv3d.config import load_yaml  # noqa: E402
 from animemv3d.environment import checkpoint_dir  # noqa: E402

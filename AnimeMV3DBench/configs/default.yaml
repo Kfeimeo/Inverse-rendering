@@ -11,6 +11,8 @@ preprocess:
   unify_height: true         # 统一各视图人物高度（只做各向同性缩放，不改变宽高比）
   remove_background: auto    # auto | alpha | solid | rembg | none
   background_tolerance: 18.0 # 纯色背景移除的颜色容差（0-255）
+  # background_hole_min_area: 200   # 可选：纯色背景下，把面积 ≥ 该像素数的**封闭**背景色区域（手臂与身体之间的空隙等）
+  #                                 # 也当作背景。默认不启用——白色衣服 / 眼白可能被误删，启用后请在 Notebook 第 5 节检查 mask
   alpha_threshold: 0.5
   rembg_model: isnet-anime
 

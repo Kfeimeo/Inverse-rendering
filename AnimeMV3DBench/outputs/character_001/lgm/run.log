@@ -1,0 +1,29 @@
+[10:27:29] 开始运行 lgm（LGM-Adapted），cache_key=8d65b7c66ba33371ab67
+[10:27:29] 阶段: preprocess
+[10:27:30] 阶段: reconstruct
+[10:27:30] 启动 worker[run]: /home/user/Inverse-rendering/AnimeMV3DBench/envs/lgm/bin/python -u /home/user/Inverse-rendering/AnimeMV3DBench/workers/lgm_worker.py --input /home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/lgm/raw/request_run.json --output /home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/lgm/raw/response_run.json
+    | [[STAGE]] model_load
+[10:27:32] 阶段: run:model_load
+    | /home/user/Inverse-rendering/AnimeMV3DBench/third_party/LGM/core/attention.py:24: UserWarning: xFormers is disabled (Attention)
+    |   warnings.warn("xFormers is disabled (Attention)")
+    | /home/user/Inverse-rendering/AnimeMV3DBench/third_party/LGM/core/attention.py:28: UserWarning: xFormers is not available (Attention)
+    |   warnings.warn("xFormers is not available (Attention)")
+    | [[STAGE]] preprocess
+[10:27:35] 阶段: run:preprocess
+    | [[STAGE]] geometry
+[10:27:35] 阶段: run:geometry
+    | [[STAGE]] postprocess
+[10:27:42] 阶段: run:postprocess
+    | [[STAGE]] mesh_extraction
+[10:27:42] 阶段: run:mesh_extraction
+    | [[STAGE]] done:success
+[10:28:14] worker[run] 退出码 0，用时 44.7s，进程级峰值显存 None MB
+[10:28:14] 阶段: postprocess
+[10:28:14] 阶段: standardize
+[10:28:15] 阶段: texture_projection
+[10:28:23] 统一投影纹理: 模式=uv_texture 可见覆盖率=0.737
+[10:28:23] 阶段: render
+[10:28:32] 阶段: turntable
+[10:28:39] 阶段: evaluate
+[10:28:46] 阶段: done
+[10:28:46] 结束: status=success 用时 76.1s

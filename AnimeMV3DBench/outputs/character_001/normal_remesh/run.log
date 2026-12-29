@@ -1,0 +1,81 @@
+[10:00:37] 开始运行 normal_remesh（Normal-Remesh (exp.)），cache_key=e9ea0e3a50fa4125e454
+[10:00:37] 阶段: preprocess
+[10:00:37] 阶段: reconstruct
+[10:00:37] 阶段: init_visual_hull
+[10:00:39] 初始网格（Visual Hull）: V=59912 F=119824 用时 1.47s
+[10:00:39] 阶段: normals
+[10:00:39] 启动 worker[normals]: /home/user/Inverse-rendering/AnimeMV3DBench/envs/normal/bin/python -u /home/user/Inverse-rendering/AnimeMV3DBench/workers/normal_worker.py --input /home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/_shared/stablenormal_977c3795ff842eb4/request_normals.json --output /home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/_shared/stablenormal_977c3795ff842eb4/response_normals.json
+    | [[STAGE]] model_load
+    | [worker] torch.hub.load('/home/user/Inverse-rendering/AnimeMV3DBench/third_party/StableNormal', 'StableNormal_turbo', source='local', **{'local_cache_dir': None, 'device': 'cpu', 'yoso_version': 'yoso-normal-v0-3'})
+    | /home/user/Inverse-rendering/AnimeMV3DBench/envs/normal/lib/python3.10/site-packages/transformers/utils/generic.py:441: UserWarning: torch.utils._pytree._register_pytree_node is deprecated. Please use torch.utils._pytree.register_pytree_node instead.
+    |   _torch_pytree._register_pytree_node(
+    | The cache for model files in Transformers v4.22.0 has been updated. Migrating your old cache. This is a one-time only operation. You can interrupt this and resume the migration later on by calling `transformers.utils.move_cache()`.
+    | 
+    | 0it [00:00, ?it/s]
+    | 0it [00:00, ?it/s]
+    | /home/user/Inverse-rendering/AnimeMV3DBench/envs/normal/lib/python3.10/site-packages/transformers/utils/generic.py:309: UserWarning: torch.utils._pytree._register_pytree_node is deprecated. Please use torch.utils._pytree.register_pytree_node instead.
+    |   _torch_pytree._register_pytree_node(
+    | /home/user/Inverse-rendering/AnimeMV3DBench/envs/normal/lib/python3.10/site-packages/transformers/utils/generic.py:309: UserWarning: torch.utils._pytree._register_pytree_node is deprecated. Please use torch.utils._pytree.register_pytree_node instead.
+    |   _torch_pytree._register_pytree_node(
+    | /home/user/Inverse-rendering/AnimeMV3DBench/envs/normal/lib/python3.10/site-packages/transformers/utils/generic.py:309: UserWarning: torch.utils._pytree._register_pytree_node is deprecated. Please use torch.utils._pytree.register_pytree_node instead.
+    |   _torch_pytree._register_pytree_node(
+    | Keyword arguments {'trust_remote_code': True} are not expected by YOSONormalsPipeline and will be ignored.
+    | 
+    | Loading pipeline components...:   0%|          | 0/6 [00:00<?, ?it/s]
+    | Loading pipeline components...:  33%|███▎      | 2/6 [00:00<00:00, 15.88it/s]The config attributes {'shift_factor': None, 'use_post_quant_conv': True, 'use_quant_conv': True} were passed to AutoencoderKL, but are not expected and will be ignored. Please verify your config.json configuration file.
+    | 
+    | Loading pipeline components...:  83%|████████▎ | 5/6 [00:00<00:00, 19.17it/s]
+    | Loading pipeline components...: 100%|██████████| 6/6 [00:00<00:00, 13.33it/s]
+    | You have disabled the safety checker for <class 'stablenormal.pipeline_yoso_normal.YOSONormalsPipeline'> by passing `safety_checker=None`. Ensure that you abide to the conditions of the Stable Diffusion license and do not expose unfiltered results in services or applications open to the public. Both the diffusers team and Hugging Face strongly recommend to keep the safety filter enabled in all public facing circumstances, disabling it only for use-cases that involve analyzing network behavior or auditing its results. For more information, please have a look at https://github.com/huggingface/diffusers/pull/254 .
+    | Pipelines loaded with `dtype=torch.float16` cannot run with `cpu` device. It is not recommended to move them to `cpu` as running them will fail. Please make sure to use an accelerator to run the pipeline in inference, due to the lack of support for`float16` operations on this device in PyTorch. Please, remove the `torch_dtype=torch.float16` argument, or use another device for inference.
+    | Pipelines loaded with `dtype=torch.float16` cannot run with `cpu` device. It is not recommended to move them to `cpu` as running them will fail. Please make sure to use an accelerator to run the pipeline in inference, due to the lack of support for`float16` operations on this device in PyTorch. Please, remove the `torch_dtype=torch.float16` argument, or use another device for inference.
+    | Pipelines loaded with `dtype=torch.float16` cannot run with `cpu` device. It is not recommended to move them to `cpu` as running them will fail. Please make sure to use an accelerator to run the pipeline in inference, due to the lack of support for`float16` operations on this device in PyTorch. Please, remove the `torch_dtype=torch.float16` argument, or use another device for inference.
+    | Pipelines loaded with `dtype=torch.float16` cannot run with `cpu` device. It is not recommended to move them to `cpu` as running them will fail. Please make sure to use an accelerator to run the pipeline in inference, due to the lack of support for`float16` operations on this device in PyTorch. Please, remove the `torch_dtype=torch.float16` argument, or use another device for inference.
+    | [[STAGE]] normals
+    | [worker] 预测法线: view=front size=1024x1024
+    | [worker] 预测法线: view=back size=1024x1024
+    | [worker] 预测法线: view=left size=1024x1024
+    | [worker] 预测法线: view=right size=1024x1024
+    | [[STAGE]] done:success
+[10:02:41] worker[normals] 退出码 0，用时 122.0s，进程级峰值显存 None MB
+[10:02:41] 阶段: optimize
+[10:02:41] 启动 worker[optimize]: /home/user/Inverse-rendering/AnimeMV3DBench/envs/normal/bin/python -u /home/user/Inverse-rendering/AnimeMV3DBench/workers/normal_worker.py --input /home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/normal_remesh/raw/optimize/request_optimize.json --output /home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/normal_remesh/raw/optimize/response_optimize.json
+    | [[STAGE]] optimize_setup
+    | [[STAGE]] setup
+    | [worker] [optimize] 后端=cpu-numba-rasterizer 轮廓损失=sdf 重网格化=True 视图=['front', 'back', 'left', 'right']（含法线 4 个） 分辨率=512x512 初始网格 V=59912 F=119824
+    | [[STAGE]] optimize_loop
+    | [[STAGE]] optimize
+    | [worker] [optimize] it=   0 total=0.19512 normal=0.14435 mask=0.01545 lap=0.0077 edge=0.0363 IoU=0.9917 V=59912 F=119824
+    | /home/user/Inverse-rendering/AnimeMV3DBench/third_party/continuous-remeshing/core/remesh.py:352: UserWarning: Using torch.cross without specifying the dim arg is deprecated.
+    | Please either pass the dim explicitly or simply use torch.linalg.cross.
+    | The default value of dim will change to agree with that of linalg.cross in a future release. (Triggered internally at ../aten/src/ATen/native/Cross.cpp:63.)
+    |   n = torch.cross(e1,cl) + torch.cross(cr,e1) #sum of old normal vectors
+    | [worker] [optimize] it=  10 total=0.17087 normal=0.10519 mask=0.01065 lap=0.2017 edge=0.1356 IoU=0.9845 V=44570 F=89140
+    | [worker] [optimize] it=  20 total=0.17514 normal=0.09936 mask=0.01153 lap=0.2362 edge=0.1757 IoU=0.9790 V=33913 F=67826
+    | [worker] [optimize] it=  30 total=0.17638 normal=0.09584 mask=0.01209 lap=0.2382 edge=0.2045 IoU=0.9762 V=28584 F=57168
+    | [worker] [optimize] it=  40 total=0.17185 normal=0.09298 mask=0.01147 lap=0.2166 edge=0.2280 IoU=0.9777 V=28111 F=56222
+    | [worker] [optimize] it=  50 total=0.16434 normal=0.08886 mask=0.01106 lap=0.1838 edge=0.2393 IoU=0.9794 V=29504 F=59008
+    | [worker] [optimize] it=  60 total=0.16330 normal=0.09312 mask=0.01021 lap=0.1585 edge=0.2368 IoU=0.9798 V=30878 F=61756
+    | [worker] [optimize] it=  70 total=0.15780 normal=0.09237 mask=0.00981 lap=0.1356 edge=0.2245 IoU=0.9798 V=32560 F=65120
+    | [worker] [optimize] it=  80 total=0.15305 normal=0.09113 mask=0.00925 lap=0.1254 edge=0.2165 IoU=0.9818 V=33968 F=67936
+    | [worker] [optimize] it=  90 total=0.15449 normal=0.09499 mask=0.00892 lap=0.1212 edge=0.2061 IoU=0.9844 V=35507 F=71014
+    | [worker] [optimize] it= 100 total=0.16825 normal=0.10912 mask=0.00897 lap=0.1215 edge=0.2007 IoU=0.9855 V=36896 F=73792
+    | [worker] [optimize] it= 110 total=0.17050 normal=0.10904 mask=0.00949 lap=0.1279 edge=0.2019 IoU=0.9835 V=38018 F=76036
+    | [worker] [optimize] it= 120 total=0.16564 normal=0.10301 mask=0.00970 lap=0.1347 edge=0.2005 IoU=0.9825 V=39151 F=78302
+    | [worker] [optimize] it= 130 total=0.16915 normal=0.10771 mask=0.00933 lap=0.1374 edge=0.1972 IoU=0.9831 V=40194 F=80388
+    | [worker] [optimize] it= 140 total=0.16697 normal=0.10519 mask=0.00931 lap=0.1424 edge=0.1960 IoU=0.9823 V=41011 F=82026
+    | [worker] [optimize] it= 149 total=0.17649 normal=0.11316 mask=0.00946 lap=0.1486 edge=0.2010 IoU=0.9811 V=41845 F=83696
+    | [[STAGE]] optimize_export
+    | [[STAGE]] export
+    | [[STAGE]] done:success
+[10:12:10] worker[optimize] 退出码 0，用时 568.8s，进程级峰值显存 None MB
+[10:12:10] 阶段: postprocess
+[10:12:10] 阶段: standardize
+[10:12:10] 阶段: texture_projection
+[10:13:08] 统一投影纹理: 模式=uv_texture 可见覆盖率=0.743
+[10:13:08] 阶段: render
+[10:13:20] 阶段: turntable
+[10:13:31] 阶段: evaluate
+[10:13:42] 优化前后对比图生成失败（不影响主结果）: ValueError: shape mismatch: value array of shape (181395,4) could not be broadcast to indexing result of shape (181395,3)
+[10:13:42] 阶段: done
+[10:13:42] 结束: status=success 用时 785.0s

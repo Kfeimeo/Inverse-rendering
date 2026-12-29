@@ -1,0 +1,157 @@
+{
+  "protocol_version": 1,
+  "status": "success",
+  "error_message": null,
+  "traceback": null,
+  "raw_mesh_path": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/raw/optimize/mesh_optimized.ply",
+  "textured_mesh_path": null,
+  "gaussian_path": null,
+  "extra_files": {
+    "mesh_init": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/raw/optimize/mesh_init.ply",
+    "optimize_compare_before_front": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/raw/optimize/compare_before_front.png",
+    "optimize_compare_before_back": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/raw/optimize/compare_before_back.png",
+    "optimize_compare_before_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/raw/optimize/compare_before_left.png",
+    "optimize_compare_before_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/raw/optimize/compare_before_right.png",
+    "loss_curve_json": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/raw/optimize/loss_curve.json",
+    "loss_curve_png": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/raw/optimize/loss_curve.png",
+    "optimize_compare_after_front": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/raw/optimize/compare_after_front.png",
+    "optimize_compare_after_back": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/raw/optimize/compare_after_back.png",
+    "optimize_compare_after_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/raw/optimize/compare_after_left.png",
+    "optimize_compare_after_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/raw/optimize/compare_after_right.png",
+    "intermediate_000": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/generative_refine/raw/optimize/intermediate/mesh_00050.ply"
+  },
+  "raw_to_canonical": [
+    [
+      1.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      1.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      1.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "timings": {
+    "setup": 1.4659083300002749,
+    "optimize": 219.99163222099924,
+    "export": 1.4579234879993237,
+    "total": 224.63426490200072
+  },
+  "peak_vram_allocated_mb": null,
+  "peak_vram_reserved_mb": null,
+  "gpu_name": null,
+  "metadata": {
+    "stage": "optimize",
+    "implementation": "AnimeMV3DBench experimental baseline（非任何论文的官方实现）",
+    "optimizer": "continuous-remeshing MeshOptimizer（官方实现）",
+    "render_backend": "cpu-numba-rasterizer",
+    "silhouette_loss": "sdf",
+    "use_remeshing": true,
+    "device": "cpu",
+    "iterations": 100,
+    "render_resolution": [
+      512,
+      512
+    ],
+    "views_used": [
+      "front",
+      "back",
+      "left",
+      "right"
+    ],
+    "views_with_normal": [
+      "front",
+      "back",
+      "left",
+      "right"
+    ],
+    "camera_model_used": "orthographic",
+    "loss_weights": {
+      "lambda_normal": 1.0,
+      "lambda_mask": 3.0,
+      "lambda_lap": 0.1,
+      "lambda_edge": 0.1
+    },
+    "loss_first": {
+      "total": 0.3401196002960205,
+      "normal": 0.251926451921463,
+      "mask": 0.02465135231614113,
+      "lap": 0.060073573142290115,
+      "edge": 0.08231726288795471,
+      "silhouette_iou": 0.9043347411674127
+    },
+    "loss_final": {
+      "total": 0.19092722237110138,
+      "normal": 0.12013997882604599,
+      "mask": 0.00939460750669241,
+      "lap": 0.15027204155921936,
+      "edge": 0.27576202154159546,
+      "silhouette_iou": 0.981570540540928
+    },
+    "final_vertices": 31659,
+    "final_faces": 63306,
+    "params": {
+      "backend": "auto",
+      "iterations": 100,
+      "render_resolution": 512,
+      "lambda_normal": 1.0,
+      "lambda_mask": 3.0,
+      "lambda_lap": 0.1,
+      "lambda_edge": 0.1,
+      "silhouette_mode": "auto",
+      "normal_facing_power": 0.0,
+      "normal_valid_threshold": 0.5,
+      "use_remeshing": "auto",
+      "lr": 0.3,
+      "betas": [
+        0.8,
+        0.8,
+        0.0
+      ],
+      "gammas": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "nu_ref": 0.3,
+      "edge_len_lims": [
+        0.005,
+        0.02
+      ],
+      "edge_len_tol": 0.5,
+      "gain": 0.2,
+      "optimizer_laplacian_weight": 0.02,
+      "ramp": 1.0,
+      "grad_lim": 10.0,
+      "remesh_interval": 1,
+      "local_edgelen": true,
+      "init_ref_len": 0.01,
+      "adam_lr": 0.001,
+      "save_interval": 50,
+      "log_interval": 10,
+      "max_vertices": 400000
+    },
+    "init_vertices_loaded": 9792,
+    "init_faces_loaded": 19568,
+    "init_vertices": 9792,
+    "init_faces": 19568,
+    "init_boundary_edges": 0,
+    "init_nonmanifold_edges": 0,
+    "init_closed_manifold": true
+  }
+}

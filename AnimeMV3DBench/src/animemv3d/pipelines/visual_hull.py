@@ -27,6 +27,7 @@ class VisualHullPipeline(BasePipeline):
             resolution=int(p.get("resolution", 256)), mode=p.get("mode", "strict"),
             max_violations=int(p.get("max_violations", 1)), tolerance_px=float(p.get("tolerance_px", 0.0)),
             smooth_iterations=int(p.get("smooth_iterations", 0)), chunk_voxels=int(p.get("chunk_voxels", 4_000_000)),
+            mask_threshold=float(p.get("mask_threshold", 0.5)),
         )
         dt = time.perf_counter() - t0
         ctx.log(f"Visual Hull: 网格 {info['grid_dims']}，体素 {info['voxel_size']:.5f}，"

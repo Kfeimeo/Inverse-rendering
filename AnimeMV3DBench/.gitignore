@@ -20,3 +20,21 @@ __pycache__/
 /outputs/**/_cache_tmp/
 /outputs/**/_archive/
 .numba_cache/
+# 示例输出只提交“看结果所需”的部分；下列大文件都可以由一次运行重新生成
+/outputs/**/*.npy
+/outputs/**/raw/**/*.ply
+/outputs/**/raw/**/*.obj
+/outputs/**/raw/**/*.glb
+/outputs/**/raw/**/*.png
+/outputs/**/raw/**/*.mp4
+/outputs/**/geometry/*.obj
+/outputs/**/geometry/*.mtl
+/outputs/**/refine/intermediate/
+/outputs/**/refine/*.ply
+/outputs/_reports/**/viewer.html
+/outputs/**/renders/clay/
+/outputs/**/renders/normal/
+/outputs/**/renders/depth/
+/outputs/**/renders/silhouette/
+/outputs/**/renders/wireframe/
+/outputs/**/renders/unlit/
