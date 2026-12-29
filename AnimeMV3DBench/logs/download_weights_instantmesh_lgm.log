@@ -1,0 +1,11 @@
+[instantmesh] TencentARC/InstantMesh @ b785b4ecfb66  约 1.41 GB → /home/user/Inverse-rendering/AnimeMV3DBench/checkpoints/instantmesh/hf_home/hub
+Fetching 1 files:   0%|          | 0/1 [00:00<?, ?it/s]Your IP address has downloaded a large amount without being logged in over the last 30 days. To protect our platform health, once it reaches the max quota for anonymous downloads, downloads will be throttled or blocked. Log in to use your account's own allowance.
+Fetching 1 files: 100%|██████████| 1/1 [00:05<00:00,  5.43s/it]Fetching 1 files: 100%|██████████| 1/1 [00:05<00:00,  5.43s/it]
+[instantmesh]   完成: /home/user/Inverse-rendering/AnimeMV3DBench/checkpoints/instantmesh/hf_home/hub/models--TencentARC--InstantMesh/snapshots/b785b4ecfb6636ef34a08c748f96f6a5686244d0
+[instantmesh] facebook/dino-vitb16 @ f205d5d8e640  约 0.32 GB → /home/user/Inverse-rendering/AnimeMV3DBench/checkpoints/instantmesh/hf_home/hub
+Fetching 3 files:   0%|          | 0/3 [00:00<?, ?it/s]Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Fetching 3 files:  67%|██████▋   | 2/3 [00:00<00:00,  7.02it/s]Fetching 3 files: 100%|██████████| 3/3 [00:02<00:00,  1.02s/it]Fetching 3 files: 100%|██████████| 3/3 [00:02<00:00,  1.19it/s]
+[instantmesh]   完成: /home/user/Inverse-rendering/AnimeMV3DBench/checkpoints/instantmesh/hf_home/hub/models--facebook--dino-vitb16/snapshots/f205d5d8e640a89a2b8ef0369670dfc37cc07fc2
+[lgm] ashawkey/LGM @ bc0097d24ffc  约 0.77 GB → /home/user/Inverse-rendering/AnimeMV3DBench/checkpoints/lgm/hf_home/hub
+Fetching 1 files:   0%|          | 0/1 [00:00<?, ?it/s]Fetching 1 files: 100%|██████████| 1/1 [00:02<00:00,  2.90s/it]Fetching 1 files: 100%|██████████| 1/1 [00:02<00:00,  2.90s/it]
+[lgm]   完成: /home/user/Inverse-rendering/AnimeMV3DBench/checkpoints/lgm/hf_home/hub/models--ashawkey--LGM/snapshots/bc0097d24ffc5efc2e6a216edd579128f85f53ab

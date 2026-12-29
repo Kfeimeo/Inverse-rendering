@@ -1,0 +1,14 @@
+[10:28:46] 开始运行 visual_hull（Visual Hull），cache_key=d122b2a5ff82354b7892
+[10:28:46] 阶段: preprocess
+[10:28:46] 阶段: reconstruct
+[10:28:46] 阶段: geometry
+[10:28:48] Visual Hull: 网格 [144, 258, 108]，体素 0.00425，V=106420 F=212836，用时 2.46s
+[10:28:48] 阶段: postprocess
+[10:28:48] 阶段: standardize
+[10:28:49] 阶段: texture_projection
+[10:29:15] 统一投影纹理: 模式=uv_texture 可见覆盖率=0.657
+[10:29:15] 阶段: render
+[10:29:25] 阶段: turntable
+[10:29:36] 阶段: evaluate
+[10:29:41] 阶段: done
+[10:29:41] 结束: status=success 用时 55.8s

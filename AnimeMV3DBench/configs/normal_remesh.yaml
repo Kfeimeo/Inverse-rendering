@@ -1,0 +1,87 @@
+# B7 Normal-Remesh（Pipeline ID: normal_remesh）
+# StableNormal + Continuous Remeshing 的 **实验性基线**：两个官方开源组件按
+#   输入视图 → StableNormal 法线图 → Visual Hull 初始网格 → 可微网格优化 + 连续重网格化 → 统一纹理投影
+# 组合而成。不是任何论文的官方实现，请勿在论文中当作某篇工作的官方结果引用。
+method: normal_remesh
+display_name: Normal-Remesh (exp.)
+env: normal                      # environments/normal.yaml（StableNormal + continuous-remeshing + nvdiffrast 共用）
+worker: workers/normal_worker.py # stage: normals（StableNormal）/ optimize（workers/normal_optimize.py）
+requires_cuda: true              # 推荐 CUDA（nvdiffrast 没有 CPU 实现；StableNormal 完整版写死 cuda）
+allow_cpu: true                  # 无 CUDA 时的后备：StableNormal turbo(float32) + 软件光栅化优化，很慢，仅用于冒烟验证
+checkpoint_dir: checkpoints/stablenormal   # normal_remesh 与 generative_refine 共用同一份权重缓存
+repo:                            # worker 的 repo_dir（torch.hub 本地入口）
+  url: https://github.com/Stable-X/StableNormal
+  commit: 594b934630ab3bc71f35c77d14ec7feb98480cd0
+  dir: third_party/StableNormal
+repos:                           # 状态检查 / scripts/setup.py 克隆用的完整列表
+  - url: https://github.com/Stable-X/StableNormal
+    commit: 594b934630ab3bc71f35c77d14ec7feb98480cd0
+    dir: third_party/StableNormal
+  - url: https://github.com/Profactor/continuous-remeshing
+    commit: 2e556421a6096701519c4f106d4af1f0588e19dd
+    dir: third_party/continuous-remeshing
+weights:
+  - hf_repo: Stable-X/yoso-normal-v0-3          # StableNormal turbo（官方 hubconf 入口默认权重，约 3.3 GB，全部 fp16 safetensors）
+    revision: 2202fcb69960d94b437e06c19c556a12ceeb57c0
+  - hf_repo: Stable-X/stable-normal-v0-1        # 仅 normal.variant=full 需要（约 4.1 GB）
+    revision: 4362d11c636ef42ed117dd76984c7f2d83e6abd9
+    allow_patterns: ["*.json", "*.txt", "*.py", "*.fp16.safetensors"]
+    optional: true
+supported_views: {min: 2}
+
+params:
+  # ---- 第 1 步：StableNormal（workers/normal_worker.py stage=normals；接口核对见 docs/adapters/stablenormal.md）----
+  normal:
+    variant: turbo               # turbo（YOSO 单步，官方 StableNormal_turbo 入口）| full（官方 StableNormal 入口，必须 CUDA）
+    yoso_version: yoso-normal-v0-3
+    resolution: 1024             # 官方 Predictor 的 resolution 参数
+    processing_resolution: null  # null = 官方默认
+    num_inference_steps: null    # null = 官方默认
+    data_type: object            # 输入带 alpha 时官方直接用 alpha 作前景 mask
+    erode_px: null               # null = 自动（发生回缩放时向内腐蚀 1 像素，去掉混入背景的边界法线）
+
+  # ---- 第 2 步：Visual Hull 初始网格（主环境，src/animemv3d/geometry/visual_hull.py）----
+  init:
+    resolution: 192              # 初始网格不需要很细，细节由后续重网格化决定
+    mode: strict
+    max_violations: 1
+    tolerance_px: 2.0
+    smooth_iterations: 10        # 去掉体素阶梯，避免阶梯状法线干扰优化初期
+    chunk_voxels: 4000000
+
+  # ---- 第 3 步：网格优化（workers/normal_optimize.py；官方 continuous-remeshing MeshOptimizer）----
+  #   L_total = lambda_normal * L_normal + lambda_mask * L_silhouette + lambda_lap * L_laplacian + lambda_edge * L_edge
+  #   L_normal      有效像素上 (1 - cos<渲染法线, 预测法线>) 的均值；背景与无效法线不参与
+  #   L_silhouette  nvdiffrast：抗锯齿覆盖率与输入 mask 的 L1；CPU：目标轮廓 SDF 形式（见 docs/adapters/normal_remesh.md 第 6 节）
+  #   L_laplacian   均匀拉普拉斯（按平均边长归一化）
+  #   L_edge        (边长 / 平均边长 - 1)^2 的均值
+  optimize:
+    backend: auto                # auto | nvdiffrast | cpu
+    iterations: 150
+    render_resolution: 512       # 优化时的渲染分辨率（目标法线 / mask 缩放到该分辨率）
+    lambda_normal: 1.0
+    lambda_mask: 3.0           # 轮廓来自输入 mask（可靠），法线来自单目估计（有噪声），所以轮廓权重更高
+    lambda_lap: 0.1
+    lambda_edge: 0.1
+    silhouette_mode: auto        # auto：nvdiffrast → antialias；CPU → sdf
+    normal_facing_power: 0.0     # >0 时按预测法线朝向相机的程度加权（掠射角的单目法线不可靠）
+    normal_valid_threshold: 0.5
+    use_remeshing: auto          # auto：初始网格是封闭流形时启用连续重网格化，否则退化为固定拓扑 Adam
+    # 以下为 MeshOptimizer 的官方参数；除 edge_len_lims 外均为官方默认值
+    lr: 0.3
+    betas: [0.8, 0.8, 0.0]
+    gammas: [0.0, 0.0, 0.0]
+    nu_ref: 0.3
+    edge_len_lims: [0.006, 0.03]  # 官方示例是 [0.01, 0.15]（单位球）；这里角色高度为 1，512 像素下 1 像素约 0.0023
+    edge_len_tol: 0.5
+    gain: 0.2
+    optimizer_laplacian_weight: 0.02
+    ramp: 1.0
+    grad_lim: 10.0
+    remesh_interval: 1
+    local_edgelen: true
+    init_ref_len: 0.012          # 初始参考边长；null = 官方行为（从 edge_len_lims 上限开始，先粗后细，会先坍缩掉初始网格的细节）
+    adam_lr: 0.001               # 固定拓扑模式的学习率
+    save_interval: 50            # 中间网格保存间隔（0 = 不保存）
+    log_interval: 10
+    max_vertices: 400000

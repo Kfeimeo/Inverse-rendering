@@ -1,0 +1,19 @@
+# Notebook 端到端执行记录（手工整理；nbconvert 的原始输出只有启动信息与最后一行“Writing ...”）
+
+命令：
+  ANIMEMV3D_CPU_SMOKE=1 envs/main/bin/python -m jupyter nbconvert --to notebook --execute notebooks/benchmark.ipynb \
+      --output benchmark_executed.ipynb --ExecutePreprocessor.timeout=-1
+
+第 1 次执行（2026-12-29 10:25–10:59 UTC，无 GPU，4 核 CPU）：
+  [NbConvertApp] Converting notebook notebooks/benchmark.ipynb to notebook
+  [NbConvertApp] Writing 38864907 bytes to notebooks/benchmark_executed.ipynb
+  结果：26 个代码单元全部执行，无 error 输出。
+  成功的方法：instantmesh（CPU 冒烟）、lgm（CPU 冒烟）、visual_hull、normal_remesh、generative_refine；
+  unavailable：pixal3d_mv、hunyuan3d_2mv、trellis（无 CUDA、环境未安装）。
+  这次执行里 LPIPS 为 N/A（lpips 权重在新版 PyTorch 下加载失败，之后已修复）。
+
+第 2 次执行（修复 LPIPS 后，全部命中缓存）：运行到报告导出阶段后被手动停止，没有写出新的已执行副本；
+  outputs/_reports/ 与 character_001 的 LPIPS 数值来自这次执行。
+
+仓库中的 notebooks/benchmark_executed.ipynb 是第 1 次执行的结果，并用 tools/slim_notebook.py 移除了
+交互式查看器约 20 MB 的内嵌输出（其余输出未改动）。

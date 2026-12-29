@@ -1,0 +1,106 @@
+# Hunyuan3D-2mv（B2）配置。格式见 docs/WORKER_PROTOCOL.md 第 4 节；
+# 每个取值的源码依据（文件:行号）见 docs/adapters/hunyuan3d_2mv.md。
+# 状态：在无 GPU 的机器上编写，只做过静态核对，尚未做过真实推理。
+method: hunyuan3d_2mv
+display_name: Hunyuan3D-2mv
+env: hunyuan                     # environments/hunyuan.yaml
+worker: workers/hunyuan_worker.py   # 支持 stage: run / geometry / texture
+requires_cuda: true              # 几何默认 float16+cuda；纹理渲染器与 texgen 配置写死 device='cuda'
+repo:
+  url: https://github.com/Tencent-Hunyuan/Hunyuan3D-2
+  commit: f8db63096c8282cb27354314d896feba5ba6ff8a
+  dir: third_party/Hunyuan3D-2
+weights:
+  # 几何：多视图 DiT（1.1B）。HF 上每个子目录同时有 model.fp16.ckpt 和 model.fp16.safetensors（各约 4.9 GB），
+  # 官方默认 use_safetensors=True，只需要 safetensors 这一份。
+  - hf_repo: tencent/Hunyuan3D-2mv
+    revision: 3a761b539b29fe4ff64714813aa9560fd66f5de0   # 2026-12-29 通过 HF API 查到的 main（lastModified 2025-10-17）
+    allow_patterns:
+      - hunyuan3d-dit-v2-mv/config.yaml
+      - hunyuan3d-dit-v2-mv/model.fp16.safetensors
+      # 改用蒸馏版时把下面对应的两行取消注释（并修改 params.shape_subfolder）：
+      # - hunyuan3d-dit-v2-mv-turbo/config.yaml
+      # - hunyuan3d-dit-v2-mv-turbo/model.fp16.safetensors
+      # - hunyuan3d-dit-v2-mv-fast/config.yaml
+      # - hunyuan3d-dit-v2-mv-fast/model.fp16.safetensors
+  # 纹理：去光照模型 + Hunyuan3D-Paint（在 tencent/Hunyuan3D-2 仓库里，2mv 仓库不含纹理模型）。
+  - hf_repo: tencent/Hunyuan3D-2
+    revision: 9cd649ba6913f7a852e3286bad86bfa9a2d83dcf   # 2026-12-29 通过 HF API 查到的 main（lastModified 2025-10-17）
+    allow_patterns:
+      - hunyuan3d-delight-v2-0/*                          # 约 4.3 GB
+      # paint-turbo：UNet 由权重目录自带的 unet/modules.py 加载，只读 .bin（7.3 GB），
+      # 因此不下载同目录的 diffusion_pytorch_model.safetensors（3.7 GB）。
+      - hunyuan3d-paint-v2-0-turbo/model_index.json
+      - hunyuan3d-paint-v2-0-turbo/feature_extractor/*
+      - hunyuan3d-paint-v2-0-turbo/image_encoder/*
+      - hunyuan3d-paint-v2-0-turbo/scheduler/*
+      - hunyuan3d-paint-v2-0-turbo/text_encoder/*
+      - hunyuan3d-paint-v2-0-turbo/tokenizer/*
+      - hunyuan3d-paint-v2-0-turbo/unet/config.json
+      - hunyuan3d-paint-v2-0-turbo/unet/modules.py
+      - hunyuan3d-paint-v2-0-turbo/unet/diffusion_pytorch_model.bin
+      - hunyuan3d-paint-v2-0-turbo/vae/*
+      # 仅当 params.enable_flashvdm=true 时需要（turbo VAE，约 0.4 GB）：
+      # - hunyuan3d-vae-v2-0-turbo/config.yaml
+      # - hunyuan3d-vae-v2-0-turbo/model.fp16.safetensors
+      # 仅当 params.paint_subfolder=hunyuan3d-paint-v2-0 时需要（把上面 paint-turbo 的各行换成同名的 v2-0 路径）。
+# 官方槽位：front / left / back / right（az = 0 / 90 / 180 / 270°，仰角 0）。
+# front 必需：官方纹理以正面图为参考；官方 Gradio 的 MV 模式也直接取 image['front']。
+supported_views: {min: 1, max: 4, required: [front]}
+
+params:
+  # ============ 几何：Hunyuan3DDiTFlowMatchingPipeline ============
+  shape_repo: tencent/Hunyuan3D-2mv
+  shape_revision: 3a761b539b29fe4ff64714813aa9560fd66f5de0   # 与上面 weights[0].revision 保持一致
+  # 可选：hunyuan3d-dit-v2-mv（标准，官方 README 的主模型）
+  #       hunyuan3d-dit-v2-mv-turbo（步数蒸馏；官方示例：num_inference_steps=5 且 enable_flashvdm=true）
+  #       hunyuan3d-dit-v2-mv-fast（guidance 蒸馏；不做 CFG，步数仍按标准版设置）
+  shape_subfolder: hunyuan3d-dit-v2-mv
+  shape_variant: fp16              # HF 上文件名是 model.fp16.*，必须为 fp16
+  use_safetensors: true            # from_pretrained 默认值
+  num_inference_steps: 50          # examples/shape_gen_multiview.py:31（HF 模型卡示例用 30；turbo 示例用 5）
+  guidance_scale: 5.0              # FlowMatching pipeline __call__ 默认值（官方示例未显式传）
+  octree_resolution: 380           # examples/shape_gen_multiview.py:32（__call__ 默认 384，Gradio 默认 256）
+  num_chunks: 20000                # examples/shape_gen_multiview.py:33（__call__ 默认 8000）；只影响体素查询分块大小
+  box_v: 1.01                      # __call__ 默认值：体素网格范围 [-1.01, 1.01]^3
+  mc_level: 0.0                    # __call__ 默认值
+  mc_algo: null                    # null = 不改动（MCSurfaceExtractor，skimage marching cubes）；'dmc' 需额外安装 diso
+  enable_flashvdm: false           # pipeline.enable_flashvdm()：加速 VAE 解码，并把 VAE 换成 hunyuan3d-vae-v2-0-turbo
+  flashvdm:                        # enable_flashvdm 的官方默认参数
+    adaptive_kv_selection: true
+    topk_mode: mean
+    mc_algo: mc
+    replace_vae: true
+
+  # ============ 视图映射 ============
+  azimuth_tolerance_deg: 1.0       # 方位角/仰角与官方槽位的允许偏差；超出的视图不使用（不会就近塞进槽位）
+  require_front: true              # false 时允许在没有正面图的情况下只生成几何（官方示例未覆盖）
+
+  # ============ 官方后处理（api_server.py:216-219 的顺序）============
+  # 未后处理的原始网格始终保存为 mesh_raw.glb；后处理结果保存为 mesh_postprocessed.glb。
+  postprocess:
+    remove_floaters: true          # FloaterRemover：删除面数占比 < 0.5% 的孤立连通块
+    remove_degenerate_faces: true  # DegenerateFaceRemover：经 pymeshlab PLY 读写一遍
+    reduce_faces: true             # FaceReducer：pymeshlab quadric edge collapse
+    max_facenum: 40000             # FaceReducer 默认值（api_server 的 face_count 默认也是 40000）
+
+  # ============ 纹理：Hunyuan3DPaintPipeline（独立实验 native_texture）============
+  texture_repo: tencent/Hunyuan3D-2
+  texture_revision: 9cd649ba6913f7a852e3286bad86bfa9a2d83dcf  # 与上面 weights[1].revision 保持一致
+  # 该 commit 下 Hunyuan3DPaintPipeline.from_pretrained('tencent/Hunyuan3D-2') 的默认子目录就是 turbo
+  # （hy3dgen/texgen/pipelines.py:55），官方多视图示例走的也是这个默认值。可改为 hunyuan3d-paint-v2-0。
+  paint_subfolder: hunyuan3d-paint-v2-0-turbo
+  # front：只把正面图作为参考图（官方多视图端到端示例 textured_shape_gen_multiview.py:42 的做法）。
+  # all  ：把所有已映射的视图一起作为参考图（examples/fast_texture_gen_multiview.py 的做法，仅 turbo 上有官方示例）。
+  # 两种方式都不是多视图纹理融合：贴图来自扩散模型重新生成的 6 个视角，输入图不会被投影到网格上。
+  texture_reference_views: front
+  texture_input_mesh: postprocessed  # postprocessed | raw（raw 面数通常很大，xatlas 展 UV 会非常慢）
+  # 以下为官方代码里写死、无法通过参数修改的纹理设置（仅作记录，实际值会写入 response.metadata.texture_runtime）：
+  #   渲染/贴图分辨率 2048；6 个视角 azim=[0,90,180,270,0,180] elev=[0,0,0,0,90,-90]，权重 [1,0.1,0.5,0.1,0.05,0.05]；
+  #   multiview 扩散 30 步、seed=0；去光照 50 步、seed=42（不受 request.seed 影响）。
+
+  # ============ 低显存（仅当 request.low_vram=true 时生效）============
+  low_vram:
+    texture_cpu_offload: true      # 官方方案：gradio_app.py --low_vram_mode → texgen_worker.enable_model_cpu_offload()
+    num_chunks: null               # 覆盖 num_chunks（例如 8000）以降低 VAE 解码峰值显存；null = 不覆盖
+    octree_resolution: null        # 覆盖 octree_resolution（例如 256）；会降低几何分辨率，默认不覆盖

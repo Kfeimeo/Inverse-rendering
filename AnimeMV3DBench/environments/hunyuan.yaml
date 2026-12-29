@@ -1,0 +1,107 @@
+# Hunyuan3D-2 / Hunyuan3D-2mv 的独立环境（workers/hunyuan_worker.py 使用）。
+# 格式见 docs/WORKER_PROTOCOL.md 第 4 节；依据见 docs/adapters/hunyuan3d_2mv.md 第 9 节。
+# 状态：本文件在无 GPU 的机器上编写。已核对：下列版本号在 PyPI / download.pytorch.org 上真实存在
+#       （cp310 linux wheel 或纯 Python 包）；尚未实际安装，也未编译过两个扩展。
+# 重要：官方 requirements.txt 没有固定任何版本号（"Please install Pytorch via the official site"），
+#       下面的版本是本项目为可复现而选定的组合，不是官方声明的测试版本。
+name: hunyuan
+python: "3.10"
+torch:
+  version: "2.5.1"               # 官方未指定；选 2.5.1：pipelines.py 用到 torch.load(weights_only=True)，paint UNet 是 float16 推理
+  torchvision: "0.20.1"          # hy3dgen/shapegen/models/conditioner.py:28 `from torchvision import transforms`
+  cuda: "cu121"                  # 可按显卡/驱动改成 cu118 / cu124；custom_rasterizer 必须用同版本 CUDA Toolkit 的 nvcc 编译
+pip:
+  # ---- 官方 requirements.txt（行号见注释；官方均未固定版本）----
+  - ninja==1.11.1.3              # :1  编译 custom_rasterizer（torch.utils.cpp_extension）
+  - pybind11==2.13.6             # :2  编译 differentiable_renderer/mesh_processor.cpp
+  - diffusers==0.31.0            # :4  见 notes【diffusers 版本】
+  - einops==0.8.0                # :5
+  - opencv-python==4.10.0.84     # :6
+  - numpy==1.26.4                # :7
+  - transformers==4.48.3         # :9  setup.py:33 要求 transformers>=4.48.0
+  - omegaconf==2.3.0             # :14 （源码中未见 import，按官方清单保留）
+  - tqdm==4.67.1                 # :17 setup.py:26 要求 tqdm>=4.66.3
+  - trimesh==4.5.3               # :20
+  - pymeshlab==2023.12.post2     # :21 FloaterRemover / DegenerateFaceRemover / FaceReducer
+  - pygltflib==1.16.3            # :22 custom_rasterizer/io_glb.py:21（import custom_rasterizer 时就会导入）
+  - xatlas==0.0.9                # :23 texgen/utils/uv_warp_utils.py:16 展 UV
+  - accelerate==1.2.1            # :28 enable_model_cpu_offload 需要
+  # ---- 官方 requirements.txt 没有列出（或被注释掉），但源码实际 import 的 ----
+  - scikit-image==0.24.0         # shapegen/models/autoencoders/surface_extractors.py:19 `from skimage import measure`
+                                 # （requirements.txt:31 把它注释掉了；官方环境里它是随 rembg 间接装上的）
+  - scipy==1.14.1                # custom_rasterizer/io_glb.py:22
+  - safetensors==0.5.2           # shapegen/pipelines.py:163 读取 model.fp16.safetensors
+  - huggingface_hub==0.27.1      # shapegen/utils.py:103、texgen/pipelines.py:67 以及 worker 的按需下载
+  - tokenizers==0.21.0           # transformers 4.48.x 的依赖
+  - pyyaml==6.0.2                # shapegen/pipelines.py:24 读取 config.yaml
+  - pillow==11.1.0
+  # ---- 执行官方 `python setup.py install` 所需 ----
+  - setuptools==75.8.0           # 新版 setuptools 逐步移除 `setup.py install`，固定一个仍支持的版本
+  - wheel==0.45.1
+pip_extra: []
+  # 可选（默认不需要）：params.mc_algo / flashvdm.mc_algo 设为 'dmc' 时才用到（surface_extractors.py:84-86）
+  # - "{python} -m pip install diso"
+post_install:
+  # 官方 README.md “Install Requirements”（:173-185）中“for texture”的两步，原样执行。
+  # 构建产物（build/、dist/、*.egg-info）会留在 third_party/Hunyuan3D-2 对应子目录下，
+  # 它们都在官方 .gitignore 里，不改动任何被跟踪的文件。
+  # 1) CUDA 光栅化器：CUDAExtension，需要 nvcc + g++（hy3dgen/texgen/custom_rasterizer/setup.py）
+  - "cd {repo}/hy3dgen/texgen/custom_rasterizer && {python} setup.py install"
+  # 2) 贴图补洞用的 C++ 扩展 mesh_processor（pybind11，只需 g++）
+  - "cd {repo}/hy3dgen/texgen/differentiable_renderer && {python} setup.py install"
+  # 自检：必须先 import torch 再 import custom_rasterizer（render.py 先导入 .so 后导入 torch，否则找不到 libc10.so）。
+  # 在仓库目录之外执行，确保导入的是已安装的包而不是源码目录。只验证能导入，不代表能光栅化（需 GPU 冒烟测试）。
+  - "cd {env} && {python} -c \"import torch, custom_rasterizer, custom_rasterizer_kernel, mesh_processor; print('hunyuan texgen extensions OK', torch.__version__, torch.version.cuda)\""
+system_packages:
+  - build-essential              # g++：编译上面两个扩展
+  - "CUDA Toolkit 12.1（含 nvcc；需与 torch 的 CUDA 版本一致，PyTorch wheel 不带 nvcc；设置 CUDA_HOME）"
+  - libgl1                       # opencv-python / pymeshlab 在无桌面的服务器或 WSL 上 import 时常缺 libGL.so.1（未在本机验证）
+  - libglib2.0-0                 # opencv-python 依赖
+  - libopengl0                   # pymeshlab 自带的 Qt 可能需要 libOpenGL.so.0（未在本机验证）
+  - libegl1                      # 同上
+notes: |
+  【依赖来源】
+  - third_party/Hunyuan3D-2/requirements.txt 与 setup.py（install_requires）。两者都不固定版本；
+    README.md:173-185 的安装步骤是：先自行安装 PyTorch，再 `pip install -r requirements.txt`、`pip install -e .`，
+    然后分别在 hy3dgen/texgen/custom_rasterizer 与 hy3dgen/texgen/differentiable_renderer 下执行 `python3 setup.py install`。
+  - 没有纳入：gradio / fastapi / uvicorn（requirements.txt “Demo only”）、rembg / onnxruntime
+    （只被 hy3dgen/rembg.py 使用，本项目的抠图在主环境完成，worker 不 import hy3dgen.rembg）。
+  - 没有执行 `pip install -e .`：worker 通过 sys.path 指向 third_party/Hunyuan3D-2 直接 import hy3dgen，
+    避免把 gradio 等 install_requires 拉进环境。
+
+  【diffusers 版本】
+  - 纹理阶段用 DiffusionPipeline.from_pretrained(本地目录, custom_pipeline=hy3dgen/texgen/hunyuanpaint)
+    （texgen/utils/multiview_utils.py:34-36）。该自定义 pipeline 用了两级相对导入 `from .unet.modules import ...`，
+    并且权重目录里的 UNet 是自定义组件（model_index.json: "unet": ["modules", "UNet2p5DConditionModel"]，
+    由权重目录自带的 unet/modules.py 定义）。
+  - 已对照 diffusers v0.30.0 / v0.31.0 / v0.32.2 的源码确认：dynamic_modules_utils.py 支持这种两级相对导入，
+    pipeline_loading_utils.get_class_obj_and_candidates 会从本地组件目录加载 modules.py，且本地目录加载不要求
+    trust_remote_code。更新的 diffusers 版本未核对，升级前请先验证。
+  - diffusers 会把上述自定义代码复制到 $HF_HOME/modules/diffusers_modules/local/ 下（本项目中即
+    checkpoints/hunyuan3d_2mv/hf_home/modules/）。
+
+  【两个编译扩展的实际作用】
+  - custom_rasterizer（必需）：MeshRender 在构造时 `import custom_rasterizer`（differentiable_renderer/mesh_render.py:145），
+    没有它纹理阶段无法运行；几何阶段不依赖它。
+  - mesh_processor（非必需）：`setup.py install` 把编译出的 mesh_processor 装成 site-packages 里的顶层模块，
+    但 mesh_render.py:28 用的是相对导入 `from .mesh_processor import meshVerticeInpaint`，在该 commit 下会解析到
+    同目录的纯 Python 版本 mesh_processor.py（算法相同，较慢）。也就是说按官方步骤安装后，编译版实际上不会被用到。
+    如果想让编译版生效，可额外执行（非官方步骤，默认不做，未验证）：
+      cd third_party/Hunyuan3D-2/hy3dgen/texgen/differentiable_renderer && python setup.py build_ext --inplace
+    生成的 .so 与 mesh_processor.py 同目录时，Python 会优先加载 .so。
+
+  【显存参考（官方 README.md:126）】
+  - “It takes 6 GB VRAM for shape generation and 16 GB for shape and texture generation in total.”
+    该数字对应的具体模型/参数官方没有说明；本项目按阶段加载/释放，并在 low_vram 时对纹理模型启用 cpu offload。
+
+  【已知坑】
+  - Windows 原生环境需要 MSVC + CUDA Toolkit 才能编译 custom_rasterizer；建议在 WSL2 / Linux 下建此环境。
+  - torch 的 CUDA 版本与 nvcc 版本不一致时，custom_rasterizer 可能能编译但在导入或运行时出错。
+  - 权重体积：几何约 4.9 GB，去光照约 4.3 GB，paint-turbo 约 10.3 GB（见 configs/hunyuan3d_2mv.yaml 的 allow_patterns）。
+
+# ---- GPU 变体的 CUDA Toolkit（仅当环境由 conda / mamba 创建时，由 scripts/setup.py 自动装进环境本身，不改动系统）----
+# 与上面 torch 的 CUDA 版本一致；CUDA 12.1 的 nvcc 不支持 GCC 13（Ubuntu 24.04 默认），因此同时装入 GCC 11。未在真实 GPU 机器上验证过；
+# 想用系统已有的 CUDA Toolkit 时：python scripts/setup.py --method <名称> --cuda-toolkit skip
+conda:
+  channels: ["nvidia/label/cuda-12.1.0", "conda-forge"]
+  packages: ["cuda-toolkit", "gxx_linux-64=11"]

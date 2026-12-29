@@ -1,0 +1,152 @@
+{
+  "protocol_version": 1,
+  "status": "success",
+  "error_message": null,
+  "traceback": null,
+  "raw_mesh_path": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/raw/mesh_raw.ply",
+  "textured_mesh_path": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/raw/mesh_raw.ply",
+  "gaussian_path": null,
+  "extra_files": {
+    "official_obj_vertex_color_mirrored": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/raw/official_run_py/mesh_vertex_color.obj",
+    "model_input_cameras": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/raw/model_inputs/cameras_16d.json",
+    "model_input_images_dir": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/raw/model_inputs"
+  },
+  "raw_to_canonical": [
+    [
+      0.0,
+      1.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      1.0,
+      0.0
+    ],
+    [
+      1.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "timings": {
+    "model_load": 40.37968260100024,
+    "preprocess": 0.18189357700066466,
+    "geometry": 16.08585182600018,
+    "postprocess": 0.04639291100011178,
+    "total": 58.06102402400029
+  },
+  "peak_vram_allocated_mb": null,
+  "peak_vram_reserved_mb": null,
+  "gpu_name": null,
+  "metadata": {
+    "adapter": "InstantMesh-Adapted",
+    "adapter_version": "1.0.0",
+    "official_entry": "run.py (Stage 2: Reconstruction) :: model.forward_planes + model.extract_mesh",
+    "repo_commit": "08822c52fdc399b93ea00e4fa9e596344ed52ccc",
+    "config_name": "instant-mesh-large",
+    "checkpoint": "instant_mesh_large.ckpt",
+    "hf_repo": "TencentARC/InstantMesh",
+    "hf_revision": "b785b4ecfb6636ef34a08c748f96f6a5686244d0",
+    "dino_repo": "facebook/dino-vitb16",
+    "dino_revision": "f205d5d8e640a89a2b8ef0369670dfc37cc07fc2",
+    "camera_model_used": "perspective_approx",
+    "view_mapping": {
+      "front": "slot0(az=0,el=0)",
+      "right": "slot1(az=90,el=0)",
+      "back": "slot2(az=180,el=0)",
+      "left": "slot3(az=270,el=0)"
+    },
+    "input_cameras": {
+      "azimuth_deg": [
+        0.0,
+        90.0,
+        180.0,
+        270.0
+      ],
+      "elevation_deg": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "radius": 4.0,
+      "fov_deg": 30.0,
+      "normalized_fx": 1.8660254037844388
+    },
+    "official_input_cameras": {
+      "azimuth_deg": [
+        30.0,
+        90.0,
+        150.0,
+        210.0,
+        270.0,
+        330.0
+      ],
+      "elevation_deg": [
+        20.0,
+        -10.0,
+        20.0,
+        -10.0,
+        20.0,
+        -10.0
+      ],
+      "radius": 4.0,
+      "fov_deg": 30.0
+    },
+    "training_camera_distribution": {
+      "input_view_num": 6,
+      "fov_deg": 50.0,
+      "poses": "Objaverse 随机 32 视图中随机抽取，带俯仰，绕 Z 随机旋转"
+    },
+    "matches_official_input_poses": false,
+    "n_input_views": 4,
+    "view_count_status": "官方推理用过的视图数（run.py --view 4/6）",
+    "input_size": 320,
+    "background": "white",
+    "content_scale": 1.0,
+    "canonical_to_model_scale_approx": 1.8220545085316342,
+    "raw_frame": "右手，Z-up，正面 +X（az=0 的相机在 +X）",
+    "grid_res": 96,
+    "grid_res_official": 128,
+    "grid_scale": 2.1,
+    "texture_type": "vertex_color",
+    "texture_resolution": null,
+    "mesh_stats": {
+      "n_vertices": 9792,
+      "n_faces": 19568,
+      "bbox_min": [
+        -0.32806524634361267,
+        -0.4404691159725189,
+        -0.9042351841926575
+      ],
+      "bbox_max": [
+        0.34959399700164795,
+        0.4389553964138031,
+        0.899940550327301
+      ]
+    },
+    "official_obj_transform": "save_obj: v @ diag(1,1,-1) 且 faces[:, [2,1,0]]（镜像，det=-1）",
+    "device": "cpu",
+    "cpu_stubbed_modules": [],
+    "notes": [
+      "device=cpu：跳过官方 init_flexicubes_geometry（它会创建 CUDA 光栅化上下文），改为直接用官方 FlexiCubesGeometry 类在 CPU 上构建体素网格（renderer=None）；网络与提取逻辑仍是官方代码。该路径仅用于冒烟测试。",
+      "非官方设置：FlexiCubes grid_res 由官方 128 改为 96（体素网格不含可学习参数，权重仍可严格加载；但几何分辨率与形变幅度随之改变）。",
+      "InstantMesh-Adapted：跳过 Zero123++ 多视图生成，把真实设定图直接送入官方预训练 LRM（forward_planes → extract_mesh）。",
+      "训练相机分布：Objaverse 随机 32 视图中任取 6 张作输入、透视 fov=50°、绕 Z 轴随机旋转、相机距离随机缩放 0.7~1.1、16 维相机向量加 ±0.02 均匀噪声（configs/instant-mesh-large-train.yaml；src/data/objaverse.py:129,193-220；src/model_mesh.py:109）。",
+      "官方推理相机分布：Zero123++ v1.2 的 6 个固定视角，方位角 30/90/150/210/270/330°、俯仰角 20/-10 交替、半径 4、fov 30°（camera_util.py:95-111）。",
+      "本次输入：4 个视图，方位角 [0.0, 90.0, 180.0, 270.0]，俯仰角 [0.0, 0.0, 0.0, 0.0]，请求相机类型 ['orthographic']；喂给网络的是半径 4、fov 30° 的透视相机。与官方视角集合不同（俯仰 0°、方位间隔 90° 属于分布外姿态组合）。",
+      "输入是正交投影，网络只接受透视相机：这里把正交图当作长焦透视图直接使用（perspective_approx），在半径 4、fov 30° 下，物体前后 ±0.5 模型单位的深度差会带来约 ±12.5% 的透视缩放误差，网络会把它解释成几何变形。",
+      "官方没有针对重建阶段的低显存开关（app.py 的做法是把扩散模型和重建模型放到两块 GPU）；req.low_vram 对本 worker 无影响。非官方的降显存手段是 params.grid_res。",
+      "raw_mesh / textured_mesh 的顶点保留在 InstantMesh 内部世界系（右手、Z-up、正面朝 +X），面片绕序为 FlexiCubes 原始输出；raw_to_canonical 与官方 app.py:171 的 vertices[:, [1, 2, 0]] 等价。"
+    ]
+  }
+}

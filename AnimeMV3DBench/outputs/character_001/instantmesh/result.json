@@ -1,0 +1,439 @@
+{
+  "method_name": "instantmesh",
+  "status": "success",
+  "sample_name": "character_001",
+  "display_name": "InstantMesh-Adapted",
+  "output_dir": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh",
+  "mesh_path": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/geometry/mesh.obj",
+  "textured_mesh_path": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/textured/model.glb",
+  "projected_mesh_path": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/textured/model_projected.glb",
+  "raw_mesh_path": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/raw/mesh_raw.ply",
+  "raw_textured_mesh_path": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/raw/mesh_raw.ply",
+  "gaussian_path": null,
+  "texture_paths": [
+    "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/textured/textures/projected_0.png"
+  ],
+  "normal_paths": [],
+  "render_paths": {
+    "textured": {
+      "front": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/front.png",
+      "front_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/novel_views/front_left.png",
+      "left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/left.png",
+      "back_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/novel_views/back_left.png",
+      "back": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/back.png",
+      "back_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/novel_views/back_right.png",
+      "right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/right.png",
+      "front_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/novel_views/front_right.png",
+      "front_el+30": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/novel_views/front_el+30.png",
+      "back_left_el+30": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/novel_views/back_left_el+30.png",
+      "front_el-20": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/novel_views/front_el-20.png",
+      "back_left_el-20": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/novel_views/back_left_el-20.png"
+    },
+    "unlit": {
+      "front": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/unlit/front.png",
+      "front_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/unlit/front_left.png",
+      "left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/unlit/left.png",
+      "back_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/unlit/back_left.png",
+      "back": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/unlit/back.png",
+      "back_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/unlit/back_right.png",
+      "right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/unlit/right.png",
+      "front_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/unlit/front_right.png"
+    },
+    "clay": {
+      "front": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/clay/front.png",
+      "front_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/clay/front_left.png",
+      "left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/clay/left.png",
+      "back_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/clay/back_left.png",
+      "back": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/clay/back.png",
+      "back_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/clay/back_right.png",
+      "right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/clay/right.png",
+      "front_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/clay/front_right.png"
+    },
+    "normal": {
+      "front": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/normal/front.png",
+      "front_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/normal/front_left.png",
+      "left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/normal/left.png",
+      "back_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/normal/back_left.png",
+      "back": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/normal/back.png",
+      "back_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/normal/back_right.png",
+      "right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/normal/right.png",
+      "front_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/normal/front_right.png"
+    },
+    "depth": {
+      "front": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/depth/front.png",
+      "front_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/depth/front_left.png",
+      "left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/depth/left.png",
+      "back_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/depth/back_left.png",
+      "back": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/depth/back.png",
+      "back_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/depth/back_right.png",
+      "right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/depth/right.png",
+      "front_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/depth/front_right.png"
+    },
+    "silhouette": {
+      "front": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/silhouette/front.png",
+      "front_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/silhouette/front_left.png",
+      "left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/silhouette/left.png",
+      "back_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/silhouette/back_left.png",
+      "back": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/silhouette/back.png",
+      "back_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/silhouette/back_right.png",
+      "right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/silhouette/right.png",
+      "front_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/silhouette/front_right.png"
+    },
+    "wireframe": {
+      "front": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/wireframe/front.png",
+      "front_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/wireframe/front_left.png",
+      "left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/wireframe/left.png",
+      "back_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/wireframe/back_left.png",
+      "back": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/wireframe/back.png",
+      "back_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/wireframe/back_right.png",
+      "right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/wireframe/right.png",
+      "front_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/wireframe/front_right.png"
+    },
+    "projected": {
+      "front": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/projected/front.png",
+      "front_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/projected/front_left.png",
+      "left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/projected/left.png",
+      "back_left": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/projected/back_left.png",
+      "back": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/projected/back.png",
+      "back_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/projected/back_right.png",
+      "right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/projected/right.png",
+      "front_right": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/renders/projected/front_right.png"
+    }
+  },
+  "preview_path": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/preview.png",
+  "turntable_path": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/turntable.mp4",
+  "viewer_path": null,
+  "runtime_seconds": 90.0633001240003,
+  "timings": {
+    "stage_preprocess": 0.2550316130000283,
+    "stage_reconstruct": 2.5189785339998707,
+    "stage_run:model_load": 40.3800068849996,
+    "stage_run:preprocess": 0.18248672000027,
+    "stage_run:geometry": 16.087043986000026,
+    "stage_run:postprocess": 0.980856182000025,
+    "stage_postprocess": 0.3820129160003489,
+    "stage_standardize": 0.46313941399967007,
+    "stage_texture_projection": 7.41583775700019,
+    "stage_render": 8.85520875200018,
+    "stage_turntable": 6.757227815000078,
+    "stage_evaluate": 5.780729561999578,
+    "method_total": 60.149257127000055,
+    "model_load": 40.37968260100024,
+    "preprocess": 0.18189357700066466,
+    "geometry": 16.08585182600018,
+    "postprocess": 0.04639291100011178,
+    "total": 58.06102402400029,
+    "inference": 16.314138314000957
+  },
+  "peak_vram_mb": null,
+  "vertex_count": 9792,
+  "face_count": 19568,
+  "seed": 42,
+  "config": {
+    "params": {
+      "config_name": "instant-mesh-large",
+      "hf_repo": "TencentARC/InstantMesh",
+      "hf_revision": "b785b4ecfb6636ef34a08c748f96f6a5686244d0",
+      "checkpoint_filename": null,
+      "checkpoint_path": null,
+      "dino_repo": "facebook/dino-vitb16",
+      "dino_revision": "f205d5d8e640a89a2b8ef0369670dfc37cc07fc2",
+      "fov_deg": 30.0,
+      "radius": 4.0,
+      "strict_camera_check": true,
+      "max_abs_elevation_deg": 80.0,
+      "input_size": 320,
+      "content_scale": 1.0,
+      "allowed_view_counts": [
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "grid_res": 96,
+      "texture_mode": "vertex_color",
+      "texture_resolution": 1024,
+      "save_official_obj": true,
+      "save_video": false,
+      "video_frames": 120,
+      "video_distance": 4.5,
+      "video_elevation": 20.0,
+      "video_render_size": null,
+      "video_fps": 30,
+      "cpu_stub_cuda_extensions": true
+    },
+    "method_config": {
+      "method": "instantmesh",
+      "display_name": "InstantMesh-Adapted",
+      "env": "instantmesh",
+      "worker": "workers/instantmesh_worker.py",
+      "requires_cuda": true,
+      "repo": {
+        "url": "https://github.com/TencentARC/InstantMesh",
+        "commit": "08822c52fdc399b93ea00e4fa9e596344ed52ccc",
+        "dir": "third_party/InstantMesh"
+      },
+      "weights": [
+        {
+          "hf_repo": "TencentARC/InstantMesh",
+          "revision": "b785b4ecfb6636ef34a08c748f96f6a5686244d0",
+          "allow_patterns": [
+            "instant_mesh_large.ckpt"
+          ]
+        },
+        {
+          "hf_repo": "facebook/dino-vitb16",
+          "revision": "f205d5d8e640a89a2b8ef0369670dfc37cc07fc2",
+          "allow_patterns": [
+            "config.json",
+            "preprocessor_config.json",
+            "pytorch_model.bin"
+          ]
+        }
+      ],
+      "supported_views": {
+        "min": 2,
+        "max": 6,
+        "required": []
+      },
+      "params": {
+        "config_name": "instant-mesh-large",
+        "hf_repo": "TencentARC/InstantMesh",
+        "hf_revision": "b785b4ecfb6636ef34a08c748f96f6a5686244d0",
+        "checkpoint_filename": null,
+        "checkpoint_path": null,
+        "dino_repo": "facebook/dino-vitb16",
+        "dino_revision": "f205d5d8e640a89a2b8ef0369670dfc37cc07fc2",
+        "fov_deg": 30.0,
+        "radius": 4.0,
+        "strict_camera_check": true,
+        "max_abs_elevation_deg": 80.0,
+        "input_size": 320,
+        "content_scale": 1.0,
+        "allowed_view_counts": [
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "grid_res": 96,
+        "texture_mode": "vertex_color",
+        "texture_resolution": 1024,
+        "save_official_obj": true,
+        "save_video": false,
+        "video_frames": 120,
+        "video_distance": 4.5,
+        "video_elevation": 20.0,
+        "video_render_size": null,
+        "video_fps": 30,
+        "cpu_stub_cuda_extensions": true
+      },
+      "allow_cpu": true
+    }
+  },
+  "error_message": null,
+  "log_path": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/run.log",
+  "metrics": {
+    "texture_source": "native",
+    "in_psnr_fg": 15.375819721191323,
+    "in_ssim_fg": 0.8398971110582352,
+    "in_lpips_fg": 0.16192078590393066,
+    "in_clip_sim": 0.8762131482362747,
+    "in_dino_sim": 0.7039030194282532,
+    "in_mask_iou": 0.9061821394001851,
+    "nv_psnr_fg": 13.03554504683637,
+    "nv_ssim_fg": 0.7739047606786092,
+    "nv_lpips_fg": 0.21272935469945273,
+    "nv_clip_sim": 0.8644423186779022,
+    "nv_dino_sim": 0.6700063447157542,
+    "nv_mask_iou": 0.8693747231254069,
+    "proj_in_psnr_fg": 16.381887867147405,
+    "proj_in_ssim_fg": 0.8919822573661804,
+    "proj_in_lpips_fg": 0.10322805680334568,
+    "proj_in_clip_sim": 0.9501194208860397,
+    "proj_in_dino_sim": 0.8141128122806549,
+    "proj_in_mask_iou": 0.9061821394001851,
+    "proj_nv_psnr_fg": 12.933150000364853,
+    "proj_nv_ssim_fg": 0.8013951182365417,
+    "proj_nv_lpips_fg": 0.17426775892575583,
+    "proj_nv_clip_sim": 0.9317229886849722,
+    "proj_nv_dino_sim": 0.7653740843137106,
+    "proj_nv_mask_iou": 0.8693747231254069,
+    "geo_chamfer_l1": 0.021974344154240367,
+    "geo_chamfer_l2sq": 0.0005171167179171852,
+    "geo_fscore@0.01": 0.6291968924892989,
+    "geo_fscore@0.02": 0.8508609489213347,
+    "geo_fscore@0.05": 0.9813539294139226,
+    "geo_precision@0.02": 0.91249,
+    "geo_recall@0.02": 0.79703,
+    "geo_normal_consistency": 0.8388426881823932,
+    "geo_volumetric_iou": 0.7957630502046112,
+    "geo_icp_chamfer_l1": 0.021255434034352726,
+    "geo_icp_fscore@0.02": 0.8530132989612556,
+    "geo_silhouette_iou": 0.8831079443972254,
+    "time_model_load_s": 40.37968260100024,
+    "time_preprocess_s": 0.18189357700066466,
+    "time_geometry_s": 16.08585182600018,
+    "time_texture_s": null,
+    "time_postprocess_s": 0.04639291100011178,
+    "time_inference_s": 16.314138314000957,
+    "time_method_s": 60.149257127000055,
+    "time_total_s": 90.0633001240003,
+    "peak_vram_torch_allocated_mb": null,
+    "peak_vram_torch_reserved_mb": null,
+    "peak_vram_process_mb": null,
+    "peak_vram_mb": null,
+    "gpu_name": null,
+    "vertex_count": 9792,
+    "face_count": 19568,
+    "file_size_mb": 0.3742485046386719
+  },
+  "metadata": {
+    "ground_truth_dir": "/home/user/Inverse-rendering/AnimeMV3DBench/data/ground_truth/character_001",
+    "raw_geometry_stats": {
+      "vertex_count": 9792,
+      "face_count": 19568
+    },
+    "texture_projection": {
+      "mode": "uv_texture",
+      "texture_size": 1024,
+      "texel_visible_ratio": 0.8660839713359129,
+      "uv_charts_vertex_count": 12739,
+      "padding_px": 8,
+      "params": {
+        "depth_tolerance": 0.012,
+        "cos_min": 0.1,
+        "cos_power": 4.0,
+        "edge_px": 3.0,
+        "alpha_min": 0.5,
+        "blend": "weighted",
+        "sharpness": 1.0
+      },
+      "visible_coverage": 0.86283,
+      "per_view_coverage": {
+        "front": 0.36916,
+        "back": 0.36804,
+        "left": 0.30535,
+        "right": 0.26513
+      },
+      "n_samples": 100000
+    },
+    "display_texture": "native",
+    "mesh_stats": {
+      "n_vertices": 9792,
+      "n_faces": 19568,
+      "bbox_min": [
+        -0.32806524634361267,
+        -0.4404691159725189,
+        -0.9042351841926575
+      ],
+      "bbox_max": [
+        0.34959399700164795,
+        0.4389553964138031,
+        0.899940550327301
+      ]
+    },
+    "adapter": "InstantMesh-Adapted",
+    "adapter_version": "1.0.0",
+    "official_entry": "run.py (Stage 2: Reconstruction) :: model.forward_planes + model.extract_mesh",
+    "repo_commit": "08822c52fdc399b93ea00e4fa9e596344ed52ccc",
+    "config_name": "instant-mesh-large",
+    "checkpoint": "instant_mesh_large.ckpt",
+    "hf_repo": "TencentARC/InstantMesh",
+    "hf_revision": "b785b4ecfb6636ef34a08c748f96f6a5686244d0",
+    "dino_repo": "facebook/dino-vitb16",
+    "dino_revision": "f205d5d8e640a89a2b8ef0369670dfc37cc07fc2",
+    "camera_model_used": "perspective_approx",
+    "view_mapping": {
+      "front": "slot0(az=0,el=0)",
+      "right": "slot1(az=90,el=0)",
+      "back": "slot2(az=180,el=0)",
+      "left": "slot3(az=270,el=0)"
+    },
+    "input_cameras": {
+      "azimuth_deg": [
+        0.0,
+        90.0,
+        180.0,
+        270.0
+      ],
+      "elevation_deg": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "radius": 4.0,
+      "fov_deg": 30.0,
+      "normalized_fx": 1.8660254037844388
+    },
+    "official_input_cameras": {
+      "azimuth_deg": [
+        30.0,
+        90.0,
+        150.0,
+        210.0,
+        270.0,
+        330.0
+      ],
+      "elevation_deg": [
+        20.0,
+        -10.0,
+        20.0,
+        -10.0,
+        20.0,
+        -10.0
+      ],
+      "radius": 4.0,
+      "fov_deg": 30.0
+    },
+    "training_camera_distribution": {
+      "input_view_num": 6,
+      "fov_deg": 50.0,
+      "poses": "Objaverse 随机 32 视图中随机抽取，带俯仰，绕 Z 随机旋转"
+    },
+    "matches_official_input_poses": false,
+    "n_input_views": 4,
+    "view_count_status": "官方推理用过的视图数（run.py --view 4/6）",
+    "input_size": 320,
+    "background": "white",
+    "content_scale": 1.0,
+    "canonical_to_model_scale_approx": 1.8220545085316342,
+    "raw_frame": "右手，Z-up，正面 +X（az=0 的相机在 +X）",
+    "grid_res": 96,
+    "grid_res_official": 128,
+    "grid_scale": 2.1,
+    "texture_type": "vertex_color",
+    "texture_resolution": null,
+    "official_obj_transform": "save_obj: v @ diag(1,1,-1) 且 faces[:, [2,1,0]]（镜像，det=-1）",
+    "device": "cpu",
+    "cpu_stubbed_modules": [],
+    "notes": [
+      "device=cpu：跳过官方 init_flexicubes_geometry（它会创建 CUDA 光栅化上下文），改为直接用官方 FlexiCubesGeometry 类在 CPU 上构建体素网格（renderer=None）；网络与提取逻辑仍是官方代码。该路径仅用于冒烟测试。",
+      "非官方设置：FlexiCubes grid_res 由官方 128 改为 96（体素网格不含可学习参数，权重仍可严格加载；但几何分辨率与形变幅度随之改变）。",
+      "InstantMesh-Adapted：跳过 Zero123++ 多视图生成，把真实设定图直接送入官方预训练 LRM（forward_planes → extract_mesh）。",
+      "训练相机分布：Objaverse 随机 32 视图中任取 6 张作输入、透视 fov=50°、绕 Z 轴随机旋转、相机距离随机缩放 0.7~1.1、16 维相机向量加 ±0.02 均匀噪声（configs/instant-mesh-large-train.yaml；src/data/objaverse.py:129,193-220；src/model_mesh.py:109）。",
+      "官方推理相机分布：Zero123++ v1.2 的 6 个固定视角，方位角 30/90/150/210/270/330°、俯仰角 20/-10 交替、半径 4、fov 30°（camera_util.py:95-111）。",
+      "本次输入：4 个视图，方位角 [0.0, 90.0, 180.0, 270.0]，俯仰角 [0.0, 0.0, 0.0, 0.0]，请求相机类型 ['orthographic']；喂给网络的是半径 4、fov 30° 的透视相机。与官方视角集合不同（俯仰 0°、方位间隔 90° 属于分布外姿态组合）。",
+      "输入是正交投影，网络只接受透视相机：这里把正交图当作长焦透视图直接使用（perspective_approx），在半径 4、fov 30° 下，物体前后 ±0.5 模型单位的深度差会带来约 ±12.5% 的透视缩放误差，网络会把它解释成几何变形。",
+      "官方没有针对重建阶段的低显存开关（app.py 的做法是把扩散模型和重建模型放到两块 GPU）；req.low_vram 对本 worker 无影响。非官方的降显存手段是 params.grid_res。",
+      "raw_mesh / textured_mesh 的顶点保留在 InstantMesh 内部世界系（右手、Z-up、正面朝 +X），面片绕序为 FlexiCubes 原始输出；raw_to_canonical 与官方 app.py:171 的 vertices[:, [1, 2, 0]] 等价。"
+    ],
+    "peak_vram_allocated_mb": null,
+    "peak_vram_reserved_mb": null,
+    "peak_vram_process_mb": null,
+    "gpu_name": null,
+    "worker_wall_seconds": 60.14512392100005,
+    "extra_files": {
+      "official_obj_vertex_color_mirrored": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/raw/official_run_py/mesh_vertex_color.obj",
+      "model_input_cameras": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/raw/model_inputs/cameras_16d.json",
+      "model_input_images_dir": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/raw/model_inputs"
+    },
+    "deep_metrics_done": true,
+    "deep_metrics_unavailable": null
+  },
+  "cache_key": "33d28c926ea30b09f64b",
+  "from_cache": true
+}

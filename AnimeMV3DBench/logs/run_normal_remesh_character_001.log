@@ -1,0 +1,31 @@
+[normal_remesh] 开始运行 normal_remesh（Normal-Remesh (exp.)），cache_key=e9ea0e3a50fa4125e454
+[normal_remesh] 阶段: preprocess
+[normal_remesh] 阶段: reconstruct
+[normal_remesh] 阶段: init_visual_hull
+[normal_remesh] 初始网格（Visual Hull）: V=59912 F=119824 用时 1.47s
+[normal_remesh] 阶段: normals
+[normal_remesh] 启动 worker[normals]: /home/user/Inverse-rendering/AnimeMV3DBench/envs/normal/bin/python -u /home/user/Inverse-rendering/AnimeMV3DBench/workers/normal_worker.py --input /home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/_shared/stablenormal_977c3795ff842eb4/request_normals.json --output /home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/_shared/stablenormal_977c3795ff842eb4/response_normals.json
+[normal_remesh] worker[normals] 退出码 0，用时 122.0s，进程级峰值显存 None MB
+[normal_remesh] 阶段: optimize
+[normal_remesh] 启动 worker[optimize]: /home/user/Inverse-rendering/AnimeMV3DBench/envs/normal/bin/python -u /home/user/Inverse-rendering/AnimeMV3DBench/workers/normal_worker.py --input /home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/normal_remesh/raw/optimize/request_optimize.json --output /home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/normal_remesh/raw/optimize/response_optimize.json
+[normal_remesh] worker[optimize] 退出码 0，用时 568.8s，进程级峰值显存 None MB
+[normal_remesh] 阶段: postprocess
+[normal_remesh] 阶段: standardize
+[normal_remesh] 阶段: texture_projection
+[normal_remesh] 统一投影纹理: 模式=uv_texture 可见覆盖率=0.743
+[normal_remesh] 阶段: render
+[normal_remesh] 阶段: turntable
+[normal_remesh] 阶段: evaluate
+[normal_remesh] 优化前后对比图生成失败（不影响主结果）: ValueError: shape mismatch: value array of shape (181395,4) could not be broadcast to indexing result of shape (181395,3)
+[normal_remesh] 阶段: done
+[normal_remesh] 结束: status=success 用时 785.0s
+normal_remesh: success  V=41924 F=83854 t=785.0s
+{
+  "status": "success",
+  "output_dir": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/normal_remesh",
+  "mesh": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/normal_remesh/geometry/mesh.obj",
+  "textured": null,
+  "projected": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/normal_remesh/textured/model_projected.glb",
+  "log": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/normal_remesh/run.log",
+  "error": null
+}

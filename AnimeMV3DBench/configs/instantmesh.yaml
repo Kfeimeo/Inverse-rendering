@@ -1,0 +1,92 @@
+# InstantMesh-Adapted（B4，Pipeline ID: instantmesh）配置。格式见 docs/WORKER_PROTOCOL.md 第 4 节；
+# 每个取值的源码依据（文件:行号）见 docs/adapters/instantmesh.md。
+# 状态：在无 GPU、无 torch 的机器上编写。已做：py_compile、对照源码逐项核对接口、
+#       纯 numpy 自检相机/坐标推导、干跑 worker 进入模型代码之前的全部分支。
+#       未做：依赖安装、权重下载、模型加载、真实推理、导出。
+method: instantmesh
+display_name: InstantMesh-Adapted   # 报告中必须带 -Adapted：跳过了 Zero123++，输入相机分布与官方不同
+env: instantmesh                 # environments/instantmesh.yaml
+worker: workers/instantmesh_worker.py   # 支持 stage: run（默认）/ geometry（只出顶点色网格，不做 UV 贴图）
+# 官方流程必须 CUDA：init_flexicubes_geometry 会创建 nvdiffrast 的 RasterizeCudaContext（neural_render.py:73），
+# UV 贴图提取同样走光栅化。device=cpu 时 worker 只提供冒烟路径（triplane 前向 + FlexiCubes + 顶点色），
+# 需要同时设 params.texture_mode=vertex_color，并建议把 params.grid_res 调小（见文档第 7 节）。
+requires_cuda: true
+repo:
+  url: https://github.com/TencentARC/InstantMesh
+  commit: 08822c52fdc399b93ea00e4fa9e596344ed52ccc
+  dir: third_party/InstantMesh
+weights:
+  - hf_repo: TencentARC/InstantMesh
+    revision: b785b4ecfb6636ef34a08c748f96f6a5686244d0   # 2026-12-29 通过 HF API 查到的 main
+    # 只需要重建网络的 checkpoint（1.51 GB）。仓库里其余文件用不到：
+    #   diffusion_pytorch_model.bin（1.73 GB，Zero123++ 白底微调 UNet —— 本适配器跳过多视图生成）
+    #   instant_mesh_base.ckpt / instant_nerf_*.ckpt（其他变体）
+    # 须与 params.checkpoint_filename / params.config_name 保持一致。
+    allow_patterns:
+      - instant_mesh_large.ckpt
+  - hf_repo: facebook/dino-vitb16   # 官方配置 encoder_model_name；DinoWrapper 用它的 config + 预处理配置搭骨架
+    revision: f205d5d8e640a89a2b8ef0369670dfc37cc07fc2
+    allow_patterns:                 # 不下载 tf_model.h5；pytorch_model.bin（0.34 GB）加载后会被 InstantMesh ckpt 严格覆盖
+      - config.json
+      - preprocessor_config.json
+      - pytorch_model.bin
+# 视图数量：网络对视图数没有结构性限制（每视图独立编码 → token 拼接 → cross-attention），
+# 但训练固定 6 视图、官方推理只用过 6/4 视图。1 个视图没有多视图意义，>6 没有任何官方先例，
+# worker 对不在 params.allowed_view_counts 内的数量返回 unsupported。
+supported_views: {min: 2, max: 6, required: []}
+
+params:
+  # ---- 模型 / 权重（进入缓存哈希） ----
+  config_name: instant-mesh-large      # third_party/InstantMesh/configs/<config_name>.yaml；只接受 instant-mesh-*（FlexiCubes）
+  hf_repo: TencentARC/InstantMesh
+  hf_revision: b785b4ecfb6636ef34a08c748f96f6a5686244d0
+  checkpoint_filename: null            # null → 官方规则 config_name.replace('-', '_') + '.ckpt'（run.py:125）
+  checkpoint_path: null                # 可选：本地 ckpt 绝对路径（此时忽略上面三项）
+  dino_repo: facebook/dino-vitb16      # 必须等于官方配置里的 encoder_model_name
+  dino_revision: f205d5d8e640a89a2b8ef0369670dfc37cc07fc2
+
+  # ---- 输入相机：与官方 16 维格式相同，方位角/俯仰角取自 request ----
+  # 默认取官方推理值（run.py:194、camera_util.py:95）：半径 4.0、fov 30°。
+  # 注意训练配置的 fov 是 50°（configs/instant-mesh-large-train.yaml），官方推理本身就在用 30°。
+  fov_deg: 30.0
+  radius: 4.0
+  strict_camera_check: true            # request 的 c2w 与 (azimuth, elevation) 的 canonical look-at 相差 >1° 时报错
+  max_abs_elevation_deg: 80.0
+
+  # ---- 输入图像 ----
+  input_size: 320                      # run.py:202；DINO 位置编码按分辨率插值，改动属于非官方设置
+  # 把前景绕图像中心统一缩放（所有视图同一比例）。1.0 = 不动：基准画布人物高度占 85%，
+  # 在 fov 30°/半径 4 下对应模型世界里约 1.82 个单位高（triplane 有效范围 [-1,1]，FlexiCubes 网格 ±1.05）。
+  # 官方流程里物体大小由 Zero123++ 决定，没有可直接对照的数值；这是待 GPU 实测消融的参数（文档第 9 节）。
+  content_scale: 1.0
+
+  # ---- 允许的视图数量 ----
+  allowed_view_counts: [2, 3, 4, 5, 6]
+
+  # ---- 几何 ----
+  # null = 官方值（large/base 均为 128）。静态估算：官方 128³ 网格在 FlexiCubes 权重预测处会一次性分配
+  # 128³×8×240 个 float32 ≈ 15 GiB（synthesizer_mesh.py:76），总峰值预计 20 GB 以上，未实测。
+  # 显存不够时可改成 96（≈6.3 GiB）或 64（≈1.9 GiB）：属于非官方设置，worker 会写进 metadata.notes。
+  grid_res: null
+
+  # ---- 纹理 ----
+  #   vertex_color  只做顶点色（官方默认输出，run.py:232-233）
+  #   texture_map   官方 --export_texmap 分支：xatlas 展 UV + 查询纹理场（run.py:216-231）
+  #   both          两者都做：raw_mesh = 顶点色网格，textured_mesh = OBJ + MTL + PNG
+  texture_mode: both
+  texture_resolution: 1024             # configs/instant-mesh-large.yaml infer_config.texture_resolution
+  # 额外按 run.py:233 原样调用官方 save_obj 存一份（extra_files.official_obj_vertex_color_mirrored）。
+  # 该函数会把 z 取反并翻转绕序（mesh_util.py:18-28），是内部坐标的镜像，只作存档，不参与评测。
+  save_official_obj: true
+
+  # ---- 可选：官方环绕视频（run.py:236-262；FlexiCubes 分支每 20 帧会重新提取一次网格，较慢） ----
+  save_video: false
+  video_frames: 120
+  video_distance: 4.5                  # run.py --distance 默认值
+  video_elevation: 20.0
+  video_render_size: null              # null → infer_config.render_resolution（512）
+  video_fps: 30
+
+  # ---- CPU 冒烟 ----
+  # device=cpu 且 nvdiffrast 无法导入时，放一个占位模块让官方代码能 import（CPU 路径不调用光栅化）。
+  cpu_stub_cuda_extensions: true

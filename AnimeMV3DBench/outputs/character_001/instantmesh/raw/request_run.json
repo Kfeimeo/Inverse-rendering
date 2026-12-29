@@ -1,0 +1,300 @@
+{
+  "protocol_version": 1,
+  "method": "instantmesh",
+  "stage": "run",
+  "seed": 42,
+  "device": "cpu",
+  "low_vram": true,
+  "generate_texture": true,
+  "output_dir": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/raw",
+  "repo_dir": "/home/user/Inverse-rendering/AnimeMV3DBench/third_party/InstantMesh",
+  "checkpoint_dir": "/home/user/Inverse-rendering/AnimeMV3DBench/checkpoints/instantmesh",
+  "views": [
+    {
+      "name": "front",
+      "image": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/input/front.png",
+      "mask": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/input/front_mask.png",
+      "azimuth_deg": 0.0,
+      "elevation_deg": 0.0,
+      "camera": {
+        "type": "orthographic",
+        "width": 1024,
+        "height": 1024,
+        "c2w": [
+          [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0,
+            3.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "K": [
+          [
+            870.4,
+            0.0,
+            512.0
+          ],
+          [
+            0.0,
+            870.4,
+            512.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "ortho_scale": 1.1764705882352942,
+        "fov_y_deg": null,
+        "distance": 3.0,
+        "near": 0.5,
+        "far": 5.5,
+        "name": "front",
+        "azimuth_deg": 0.0,
+        "elevation_deg": 0.0
+      }
+    },
+    {
+      "name": "back",
+      "image": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/input/back.png",
+      "mask": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/input/back_mask.png",
+      "azimuth_deg": 180.0,
+      "elevation_deg": 0.0,
+      "camera": {
+        "type": "orthographic",
+        "width": 1024,
+        "height": 1024,
+        "c2w": [
+          [
+            -1.0,
+            0.0,
+            1.2246467991473532e-16,
+            3.6739403974420594e-16
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            -1.2246467991473532e-16,
+            0.0,
+            -1.0,
+            -3.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "K": [
+          [
+            870.4,
+            0.0,
+            512.0
+          ],
+          [
+            0.0,
+            870.4,
+            512.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "ortho_scale": 1.1764705882352942,
+        "fov_y_deg": null,
+        "distance": 3.0,
+        "near": 0.5,
+        "far": 5.5,
+        "name": "back",
+        "azimuth_deg": 180.0,
+        "elevation_deg": 0.0
+      }
+    },
+    {
+      "name": "left",
+      "image": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/input/left.png",
+      "mask": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/input/left_mask.png",
+      "azimuth_deg": 270.0,
+      "elevation_deg": 0.0,
+      "camera": {
+        "type": "orthographic",
+        "width": 1024,
+        "height": 1024,
+        "c2w": [
+          [
+            -1.83697019872103e-16,
+            0.0,
+            -1.0,
+            -3.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            1.0,
+            0.0,
+            -1.83697019872103e-16,
+            -5.51091059616309e-16
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "K": [
+          [
+            870.4,
+            0.0,
+            512.0
+          ],
+          [
+            0.0,
+            870.4,
+            512.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "ortho_scale": 1.1764705882352942,
+        "fov_y_deg": null,
+        "distance": 3.0,
+        "near": 0.5,
+        "far": 5.5,
+        "name": "left",
+        "azimuth_deg": 270.0,
+        "elevation_deg": 0.0
+      }
+    },
+    {
+      "name": "right",
+      "image": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/input/right.png",
+      "mask": "/home/user/Inverse-rendering/AnimeMV3DBench/outputs/character_001/instantmesh/input/right_mask.png",
+      "azimuth_deg": 90.0,
+      "elevation_deg": 0.0,
+      "camera": {
+        "type": "orthographic",
+        "width": 1024,
+        "height": 1024,
+        "c2w": [
+          [
+            6.123233995736766e-17,
+            -0.0,
+            1.0,
+            3.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            -1.0,
+            0.0,
+            6.123233995736766e-17,
+            1.8369701987210297e-16
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "K": [
+          [
+            870.4,
+            0.0,
+            512.0
+          ],
+          [
+            0.0,
+            870.4,
+            512.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "ortho_scale": 1.1764705882352942,
+        "fov_y_deg": null,
+        "distance": 3.0,
+        "near": 0.5,
+        "far": 5.5,
+        "name": "right",
+        "azimuth_deg": 90.0,
+        "elevation_deg": 0.0
+      }
+    }
+  ],
+  "params": {
+    "config_name": "instant-mesh-large",
+    "hf_repo": "TencentARC/InstantMesh",
+    "hf_revision": "b785b4ecfb6636ef34a08c748f96f6a5686244d0",
+    "checkpoint_filename": null,
+    "checkpoint_path": null,
+    "dino_repo": "facebook/dino-vitb16",
+    "dino_revision": "f205d5d8e640a89a2b8ef0369670dfc37cc07fc2",
+    "fov_deg": 30.0,
+    "radius": 4.0,
+    "strict_camera_check": true,
+    "max_abs_elevation_deg": 80.0,
+    "input_size": 320,
+    "content_scale": 1.0,
+    "allowed_view_counts": [
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "grid_res": 96,
+    "texture_mode": "vertex_color",
+    "texture_resolution": 1024,
+    "save_official_obj": true,
+    "save_video": false,
+    "video_frames": 120,
+    "video_distance": 4.5,
+    "video_elevation": 20.0,
+    "video_render_size": null,
+    "video_fps": 30,
+    "cpu_stub_cuda_extensions": true
+  },
+  "extra": {}
+}
