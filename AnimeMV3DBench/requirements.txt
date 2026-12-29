@@ -1,0 +1,32 @@
+# AnimeMV3DBench 主环境依赖（Notebook / 预处理 / 渲染 / 纹理投影 / 评测 / Visual Hull）。
+# 各模型自己的依赖见 environments/<env>.yaml，由 scripts/setup.py 安装到独立环境 envs/<env>/。
+# 下限为本项目实际测试过的大版本；逐包精确版本见 logs/pip_freeze_main.txt。
+numpy>=1.26
+scipy>=1.11
+pillow>=10.0
+trimesh>=4.0
+scikit-image>=0.22
+pyyaml>=6.0
+numba>=0.59
+xatlas>=0.0.9
+matplotlib>=3.8
+pandas>=2.0
+openpyxl>=3.1
+tqdm>=4.66
+imageio>=2.34
+imageio-ffmpeg>=0.4.9
+psutil>=5.9
+jinja2>=3.1
+huggingface_hub>=0.23
+# Notebook
+ipywidgets>=8.1
+ipykernel>=6.29
+nbclient>=0.10
+nbformat>=5.10
+nbconvert>=7.16
+notebook>=7.0
+# 深度指标（LPIPS / CLIP / DINOv2）；torch 由 environments/main.yaml 指定的索引安装
+lpips>=0.1.4
+transformers>=4.40
+# 测试
+pytest>=8.0

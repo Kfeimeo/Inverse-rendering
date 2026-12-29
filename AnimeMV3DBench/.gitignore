@@ -1,0 +1,22 @@
+# 第三方仓库、权重、虚拟环境体积大，按需由 scripts/setup.py / download_weights.py 重新获取
+/third_party/*
+!/third_party/README.md
+/checkpoints/*
+!/checkpoints/README.md
+/envs/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.pytest_cache/
+*.egg-info/
+# 日志体积小，保留作为“真实运行过”的证据
+# 父目录 .gitignore 忽略了 data/ 与 outputs/；本项目需要提交示例输入与真实运行输出
+!/data/
+!/outputs/
+/outputs/*
+!/outputs/README.md
+!/outputs/character_001/
+!/outputs/_reports/
+/outputs/**/_cache_tmp/
+/outputs/**/_archive/
+.numba_cache/

@@ -1,0 +1,8 @@
+{
+  "description": "程序生成的合成测试角色（仅用于验证框架，不是任何模型的输出）",
+  "synthetic": true,
+  "variant": 1,
+  "camera_type": "orthographic",
+  "left_right_convention": "camera",
+  "views": {}
+}

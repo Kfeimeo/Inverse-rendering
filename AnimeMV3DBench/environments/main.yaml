@@ -1,0 +1,24 @@
+# 主环境：Notebook、统一预处理 / 渲染 / 纹理投影 / 评测、Visual Hull、子进程调度。
+# 不安装任何模型代码；各模型在自己的环境里通过 workers/*_worker.py 运行。
+name: main
+python: "3.11"
+torch:                           # 只用于深度指标（LPIPS / CLIP / DINOv2）；没有 GPU 时装 CPU 版即可
+  version: "2.16.0"
+  torchvision: "0.29.2"
+  cuda: "cpu"                    # 主环境只做评测，CPU 版足够；需要 GPU 加速深度指标时可自行改成 cu 版本
+pip:
+  - -r requirements.txt
+  - -e .
+pip_extra: []
+post_install:
+  - "{python} -c \"import animemv3d, numba, trimesh, xatlas; print('animemv3d', animemv3d.__version__)\""
+system_packages:
+  - ffmpeg                       # 可选：imageio-ffmpeg 自带编码器，系统 ffmpeg 只是备用
+notes: |
+  主环境装在 envs/main（前缀环境），不会改动用户已有的 Python / Conda 环境。
+  深度指标依赖（lpips、transformers）已包含在 requirements.txt 中；不需要时可以不装 torch，
+  相应指标会显示为 N/A 并给出原因。
+cpu:                             # --cpu 或无 GPU 时使用
+  pip_extra: []
+  post_install:
+    - "{python} -c \"import animemv3d, numba, trimesh, xatlas; print('animemv3d', animemv3d.__version__)\""

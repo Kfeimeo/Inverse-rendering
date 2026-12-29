@@ -1,0 +1,107 @@
+# 法线预测（StableNormal）+ 法线引导网格优化（continuous-remeshing + nvdiffrast）共用环境。
+# 格式见 docs/WORKER_PROTOCOL.md 第 4 节；依据与调研见 docs/adapters/stablenormal.md、docs/adapters/normal_remesh.md。
+# 状态：本文件在无 GPU 的机器上编写，只做过静态核对（版本号、wheel 是否存在），尚未实际安装验证。
+name: normal
+python: "3.10"                   # continuous-remeshing 用到 tuple[...] 注解（>=3.9）；dinov2 hub 代码用到 X | None（>=3.10）
+torch:
+  version: "2.2.0"               # StableNormal requirements.txt:112
+  torchvision: "0.17.0"          # 与 torch 2.2.0 配套；hubconf.py:11 import torchvision.transforms（requirements.txt 未列出）
+  cuda: "cu121"                  # requirements.txt:62-73 的 nvidia-*-cu12 均为 CUDA 12.1 系列
+pip:
+  # ---- StableNormal：取自 third_party/StableNormal/requirements.txt（行号见注释），只保留推理所需 ----
+  - diffusers==0.28.0            # :21  （pipeline 依赖 diffusers.pipelines.marigold.MarigoldImageProcessor，需 >=0.28）
+  - transformers==4.36.1         # :114
+  - accelerate==0.30.1           # :1
+  - huggingface-hub==0.23.0      # :40
+  - safetensors==0.4.3           # :100
+  - tokenizers==0.15.2           # :109
+  - einops==0.7.0                # :132 （stablenormal/pipeline_stablenormal.py:104）
+  - numpy==1.26.4                # :61
+  - pillow==10.3.0               # :77
+  - scipy==1.11.4                # :101
+  - tqdm==4.66.4                 # :113
+  - matplotlib==3.8.2            # :54  （continuous-remeshing util/render.py:1 也会 import matplotlib）
+  - imageio==2.34.1              # :42  （continuous-remeshing util/func.py:7）
+  - trimesh==4.0.5               # :115 （continuous-remeshing util/func.py:6；optimize 阶段读写网格）
+  # ---- requirements.txt 没有列出、但源码实际 import 的 ----
+  - numba==0.59.1                # 仅 optimize 阶段的 CPU 后备光栅化器（src/animemv3d/rendering/rasterizer.py）使用
+  - opencv-python-headless==4.9.0.80   # nirne/pipeline_yoso_normal.py:24 `import cv2`（yoso_version >= v1-5 时走 nirne 分支）
+  # ---- nvdiffrast 0.4.0 的构建依赖（third_party/nvdiffrast/README.md:13、pyproject.toml:2-6）----
+  - setuptools>=64
+  - wheel
+  - ninja
+pip_extra:
+  # continuous-remeshing 的核心依赖 torch_scatter（core/opt.py:4、core/remesh.py:3）。
+  # PyPI 上只有源码包，使用 PyG 官方预编译 wheel（已确认存在 torch_scatter-2.1.2+pt22cu121-cp310-linux_x86_64）。
+  - "{python} -m pip install torch_scatter==2.1.2 -f https://data.pyg.org/whl/torch-2.2.0+cu121.html"
+  # nvdiffrast：固定到 third_party/nvdiffrast 的同一 commit（版本 0.4.0）。
+  # 0.4.0 起扩展在 pip install 时用 torch.utils.cpp_extension 编译（setup.py:14,27-55），
+  # 必须加 --no-build-isolation 才能找到已安装的 torch（README.md:14、setup.py:15-23）。
+  - "{python} -m pip install \"git+https://github.com/NVlabs/nvdiffrast.git@253ac4fcea7de5f396371124af597e6cc957bfae\" --no-build-isolation"
+post_install:
+  # 只做导入自检；nvdiffrast 没有 CPU 路径，import 成功不代表能光栅化（需 GPU 冒烟测试）
+  - "{python} -c \"import torch, diffusers, transformers, torch_scatter; print(torch.__version__, torch.version.cuda, diffusers.__version__, transformers.__version__)\""
+  - "{python} -c \"import nvdiffrast, nvdiffrast.torch as dr; print('nvdiffrast', nvdiffrast.__version__)\""
+system_packages:
+  - build-essential              # g++，编译 nvdiffrast（docs/index.html “Custom install on Linux”）
+  - git                          # pip 从 git+https 固定 commit 安装
+  - "CUDA Toolkit 12.1（含 nvcc，版本需与 torch 的 CUDA 一致；PyTorch wheel 不带 nvcc）"
+notes: |
+  【依赖来源】
+  - StableNormal：third_party/StableNormal/requirements.txt（setup.py 直接读取该文件作为 install_requires）。
+    其中 gradio / spaces / fastapi / datasets / pygltflib 等只服务于 app.py 演示，未纳入；
+    xformers==0.0.24（requirements.txt:128）仅在 app.py:431-435 的 try/except 中可选启用，
+    官方 hubconf 入口不使用，未纳入（需要时：{python} -m pip install xformers==0.0.24 --index-url https://download.pytorch.org/whl/cu121）。
+  - nvdiffrast：third_party/nvdiffrast @ 253ac4f（pyproject.toml version = 0.4.0）。
+  - continuous-remeshing：README.md:5-9 “Core: pytorch, pytorch_scatter；Example: nvdiffrast, imageio, tqdm”。
+    它不是 pip 包，optimize 阶段通过 sys.path 指向 third_party/continuous-remeshing 后 `from core.opt import MeshOptimizer`。
+
+  【nvdiffrast 0.4 安装方式的变化（重要）】
+  - <=0.3.x：纯 Python 包，首次调用时用 torch 的 JIT 机制编译插件，并可选 OpenGL/EGL 光栅化器。
+  - 0.4.0：setup.py 里用 CUDAExtension 在 **pip install 阶段** 编译 `_nvdiffrast_c`；
+    因此安装时必须：已装好 torch、加 `--no-build-isolation`、PATH 中有与 torch 匹配的 nvcc、有 g++ 和 ninja。
+    OpenGL 光栅化器已移除，`RasterizeGLContext` 只是转调 `RasterizeCudaContext` 的弃用壳（nvdiffrast/torch/ops.py:550-553）。
+  - 官方文档（docs/index.html “Installation”）写的“推荐最低要求”是 Python 3.9+ / PyTorch 2.7+；
+    本环境为了与 StableNormal 官方固定的 torch==2.2.0 一致而低于该推荐值，**能否编译通过尚未验证**。
+    若编译失败，备选方案（同样未验证）：torch 2.7.0 + torchvision 0.22.0（cuda: cu126 或 cu128），
+    torch_scatter 改用 `-f https://data.pyg.org/whl/torch-2.7.0+cu126.html`（已确认该索引有 cp310 wheel），
+    其余 pip 版本保持不变；或者把 optimize 阶段拆到单独环境。
+  - 默认只为本机 GPU 架构编译；需要跨机器复用时设置 TORCH_CUDA_ARCH_LIST（Dockerfile:20 的示例为 "8.0 8.6 8.9 9.0"）。
+  - 没有系统级 CUDA Toolkit 时可按 docs/index.html “Custom install on Linux” 把 toolkit 装到用户目录并加入 PATH，
+    或在 conda 环境中 `conda install -c nvidia/label/cuda-12.1.0 cuda-toolkit`（后者未验证）。
+  - 离线安装：也可以从本地固定 commit 的克隆导出一份源码再安装，避免在 third_party/ 里留下 build 产物：
+      mkdir -p <tmp>/nvdiffrast && git -C third_party/nvdiffrast archive 253ac4fcea7de5f396371124af597e6cc957bfae | tar -x -C <tmp>/nvdiffrast
+      {python} -m pip install <tmp>/nvdiffrast --no-build-isolation
+  - 许可证：nvdiffrast 为 NVIDIA Source Code License（仅限非商业的研究/评估用途，LICENSE.txt 第 3.3 条）。
+
+  【权重（按需下载到 checkpoints/<method>/hf_home，由 workers/_common.setup_hf_cache 设置 HF_HOME / TORCH_HOME）】
+  - turbo（默认）：Stable-X/yoso-normal-v0-3，约 3.3 GB（全部为 fp16 safetensors）。
+  - full：另需 Stable-X/stable-normal-v0-1 的 *.fp16.safetensors（约 4.1 GB；仓库里同名 .bin 共 8 GB 不需要），
+    以及 torch.hub 的 facebookresearch/dinov2 dinov2_vitl14（约 1.1 GB，首次加载需访问 GitHub 与 dl.fbaipublicfiles.com）。
+  - 可选的对象优化版 turbo 权重：Stable-X/yoso-normal-v1-8-1（约 2.6 GB）。
+
+  【已知坑】
+  - Windows 原生环境下 hubconf.py:266/309 用 os.path.join 拼 repo id 会得到 "Stable-X\\yoso-normal-v0-3"，
+    HF 会报 HFValidationError；请在 WSL2/Linux 运行，或提供 params.local_cache_dir 指向本地权重目录。
+  - numpy 1.26 已移除 np.long：continuous-remeshing 的 util/func.py:47-56 load_obj 在本环境会报 AttributeError，
+    optimize 阶段不要调用它（用 trimesh 读网格）。
+  - continuous-remeshing 的 util/render.py NormalsRenderer 在构造时硬编码 device='cuda'（:8）并使用已弃用的
+    RasterizeGLContext（:25），建议自己用 RasterizeCudaContext 写渲染（示例见 docs/adapters/normal_remesh.md）。
+
+  【仅 CPU 安装变体（无 GPU 冒烟测试用，只能跑 stage=normals 且 variant=turbo）】
+    {python} -m pip install torch==2.2.0 torchvision==0.17.0 --index-url https://download.pytorch.org/whl/cpu
+    {python} -m pip install <上面 pip 列表中 setuptools/wheel/ninja 之前的所有包>
+    # 可选（只为在 CPU 上单测 remesh 核心，不含渲染）：
+    {python} -m pip install torch_scatter==2.1.2 -f https://data.pyg.org/whl/torch-2.2.0+cpu.html
+    # 不安装 nvdiffrast（没有 CPU 实现，且编译需要 nvcc）
+  CPU 上 worker 会把官方以 float16 加载的 pipeline 用 Predictor.to("cpu", torch.float32) 转成 float32；
+  预计内存 10 GB 左右、每视图几十秒到数分钟（估算值，未实测）。variant=full 在 CPU 上不可用
+  （官方 DINOv2_Encoder 硬编码 cuda）。
+
+# ---- CPU 变体（scripts/setup.py 在没有 NVIDIA GPU 或加 --cpu 时使用）--------------------------------
+# 只能跑：StableNormal turbo（float32，很慢）+ 软件光栅化后端的网格优化。不安装 nvdiffrast（没有 CPU 实现）。
+cpu:
+  pip_extra:
+    - "{python} -m pip install torch_scatter==2.1.2 -f https://data.pyg.org/whl/torch-2.2.0+cpu.html"
+  post_install:
+    - "{python} -c \"import torch, diffusers, transformers, torch_scatter, numba; print(torch.__version__, diffusers.__version__, transformers.__version__, numba.__version__)\""

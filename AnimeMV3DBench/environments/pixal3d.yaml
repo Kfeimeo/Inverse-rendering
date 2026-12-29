@@ -1,0 +1,120 @@
+# Pixal3D（多视图 pixal3d_mv）独立环境。格式见 docs/WORKER_PROTOCOL.md 第 4 节；依据见 docs/adapters/pixal3d_mv.md 第 8 节。
+# 状态：本文件在无 GPU 的机器上编写，只核对了版本号与安装命令的出处，**尚未实际安装验证**。
+# 仅支持 Linux x86_64（Windows 请在 WSL2 中创建）：flex_gemm / cumesh / o_voxel / nvdiffrast / natten 都要用 nvcc 编译。
+name: pixal3d
+python: "3.10"                   # TRELLIS.2 setup.sh --new-env：conda create -n trellis2 python=3.10
+torch:
+  version: "2.6.0"               # TRELLIS.2 setup.sh --new-env；Pixal3D requirements-hfdemo.txt:3
+  torchvision: "0.21.0"          # 同上；requirements-hfdemo.txt:4
+  cuda: "cu124"                  # 同上；requirements-hfdemo.txt:1
+pip:
+  # ---- 取自 third_party/Pixal3D/requirements.txt（行号见注释，版本逐行照抄）----
+  - pillow==12.0.0               # :2
+  - imageio==2.37.2              # :3
+  - imageio-ffmpeg==0.6.0        # :4
+  - tqdm==4.67.1                 # :5
+  - easydict==1.13               # :6
+  - opencv-python-headless==4.12.0.88   # :7
+  - trimesh==4.10.1              # :8  （GLB 导出；官方用到 export(extension_webp=True)）
+  - transformers==4.57.3         # :9  （DINOv3ViTModel 需要较新的 transformers）
+  - zstandard==0.25.0            # :10
+  - kornia==0.8.2                # :11
+  - timm==1.0.22                 # :12
+  - diffusers==0.37.1            # :13
+  - accelerate==1.13.0           # :14
+  - plyfile==1.1.3               # :16
+  # ---- requirements.txt 没有固定版本、但推理链路实际 import 的 ----
+  - triton==3.2.0                # requirements-hfdemo.txt:5；flex_gemm 依赖 triton>=3.2.0（torch 2.6.0 的 Linux wheel 也会带上它）
+  - safetensors                  # pixal3d/models/__init__.py:48 load_file（transformers 的依赖，版本未被官方固定）
+  - huggingface_hub              # pixal3d/pipelines/base.py:33；worker 用 snapshot_download（版本未被官方固定）
+  - "numpy>=2,<2.3"              # 官方未固定；该范围来自 opencv-python-headless 4.12.0.88 的依赖约束（未在本机验证）
+  # ---- 编译 CUDA 扩展用的构建依赖（下面都用 --no-build-isolation，构建依赖必须先装进环境）----
+  - setuptools>=64
+  - wheel
+  - ninja
+  - cmake                        # natten 0.21 用 CMake 构建
+pip_extra:
+  # Pixal3D README “Step 4: Install utils3d”（README.md:77-81）。
+  - "{python} -m pip install https://github.com/LDYang694/Storages/releases/download/20260430/utils3d-0.0.2-py3-none-any.whl"
+  # TRELLIS.2 setup.sh --flash-attn：pip install flash-attn==2.7.3（对应官方默认 ATTN_BACKEND=flash_attn）。
+  # setup.sh 原命令没有 --no-build-isolation；这里加上是为了让它的构建脚本能找到已安装的 torch。
+  # 没有匹配的预编译 wheel 时会从源码编译（很慢）；装不上可以跳过这一行，并把 params.attn_backend 设为 sdpa。
+  - "{python} -m pip install flash-attn==2.7.3 --no-build-isolation"
+post_install:
+  # ---- 以下对应 Pixal3D README “Step 1: Follow TRELLIS.2 Installation”，即 TRELLIS.2 setup.sh 的
+  #      --nvdiffrast --cumesh --flexgemm --o-voxel 四步；commit 是 2026-12-29 用 git ls-remote 查到的 HEAD ----
+  # nvdiffrast v0.4.0（setup.sh：git clone -b v0.4.0 … && pip install … --no-build-isolation）；o_voxel.postprocess.to_glb 烘焙贴图要用。
+  - "{python} -m pip install \"git+https://github.com/NVlabs/nvdiffrast.git@253ac4fcea7de5f396371124af597e6cc957bfae\" --no-build-isolation"
+  # CuMesh（setup.sh：git clone --recursive；pip 从 git 安装时会自动拉子模块）。
+  - "{python} -m pip install \"git+https://github.com/JeffreyXiang/CuMesh.git@12289e1062f0603f2f0d0771b02e1395d247f26f\" --no-build-isolation"
+  # FlexGEMM（稀疏卷积后端，官方默认 SPARSE_CONV_BACKEND=flex_gemm）。
+  - "{python} -m pip install \"git+https://github.com/JeffreyXiang/FlexGEMM.git@6dd94a859c26ee8246888502eada3dd8ad85532e\" --no-build-isolation"
+  # o-voxel（在 TRELLIS.2 仓库的 o-voxel/ 子目录）。加 --no-deps 是因为它的 pyproject 把 cumesh / flex_gemm
+  # 写成 git 直链依赖，不加会把上面两步重新编译一遍（setup.sh 原命令没有 --no-deps）。
+  - "{python} -m pip install \"git+https://github.com/microsoft/TRELLIS.2.git@75fbf0183001ed9876c8dbb35de6b68552ee08bd#subdirectory=o-voxel\" --no-build-isolation --no-deps"
+  # ---- Pixal3D README “Step 3: Install natten”（README.md:69-75）：
+  #      NATTEN_CUDA_ARCH="xx" NATTEN_N_WORKERS=xx pip install natten==0.21.0 --no-build-isolation
+  #      NAF 上采样器（torch.hub valeoai/NAF）依赖 natten。这里把 xx 换成本机 GPU 的 compute capability（如 8.9）和 CPU 核数。
+  - "NATTEN_CUDA_ARCH=\"$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader | head -n 1)\" NATTEN_N_WORKERS=\"$(nproc)\" {python} -m pip install natten==0.21.0 --no-build-isolation"
+  # ---- 导入自检（import 成功不代表能推理，仍需 GPU 冒烟测试）----
+  - "{python} -c \"import torch, transformers, trimesh; from transformers import DINOv3ViTModel; print(torch.__version__, torch.version.cuda, transformers.__version__, trimesh.__version__)\""
+  - "{python} -c \"import flex_gemm, cumesh, o_voxel.postprocess, nvdiffrast.torch, natten; print('cuda extensions ok')\""
+system_packages:
+  - build-essential              # g++（C++17），编译全部 CUDA 扩展
+  - git                          # pip 从 git+https 固定 commit 安装（含子模块）
+  - "CUDA Toolkit 12.4（含 nvcc，版本需与 torch 的 cu124 一致；PyTorch wheel 不带 nvcc）"
+notes: |
+  【依赖来源】
+  - Pixal3D README.md:57-81 的安装步骤：Step 1 先按 TRELLIS.2 的安装指南建基础环境；Step 2 `pip install -r requirements.txt`；
+    Step 3 编译 natten==0.21.0；Step 4 安装 utils3d wheel。
+  - TRELLIS.2 的安装指南即其 setup.sh（microsoft/TRELLIS.2@75fbf01，本机通过 raw.githubusercontent.com 读取）：
+    `--new-env`（python 3.10 + torch 2.6.0 + torchvision 0.21.0 + cu124）、`--basic`、`--flash-attn`（flash-attn==2.7.3）、
+    `--nvdiffrast`（v0.4.0）、`--nvdiffrec`、`--cumesh`、`--flexgemm`、`--o-voxel`。
+  - 本文件相对官方步骤的取舍：
+    * 没有装 requirements.txt:1 的 MoGe（git+https://github.com/microsoft/MoGe.git）：只有单图入口 inference.py 用它估计相机，
+      inference_mv.py 不 import。
+    * 没有装 requirements.txt:15 的 gradio：只有 app.py 用。
+    * 没有装 nvdiffrec（setup.sh --nvdiffrec，JeffreyXiang/nvdiffrec 的 renderutils 分支）：只有 pixal3d/renderers/pbr_mesh_renderer.py
+      的环境光渲染用，inference_mv.py → to_glb 这条链路不经过它。需要官方预览渲染时再装：
+      {python} -m pip install "git+https://github.com/JeffreyXiang/nvdiffrec.git@b296927cc7fd01c2ac1087c8065c4d7248f72da4" --no-build-isolation
+    * setup.sh --basic 里的 pillow-simd / tensorboard / pandas / lpips / gradio==6.0.1 只服务训练或演示，未纳入；
+      其 utils3d 用的是 git commit 9a4eb15e，Pixal3D README 另外指定了 utils3d-0.0.2 wheel，这里以 Pixal3D 的为准。
+
+  【预编译 wheel 备选方案（未验证）】
+  third_party/Pixal3D/requirements-hfdemo.txt:22-28 给出了 HF Space 用的预编译 wheel（cp310 / torch 2.6 / cu124）：
+  natten-0.21.0+torch2.6cu124、flash_attn_3-3.0.0b1、cumesh-0.0.1、flex_gemm-0.0.1、o_voxel-0.0.1、nvdiffrast-0.4.0、
+  nvdiffrec_render-0.0.0。官方 README.md:83 明确说它们面向 HF Spaces 的 “H-series GPU architecture”，
+  在其它架构上可能不兼容，所以本文件默认从源码编译。没有 nvcc 时可以尝试把 post_install 的编译步骤换成这些 wheel 的直链
+  （cumesh / flex_gemm / o_voxel / nvdiffrast 的 wheel 与 GPU 架构的关系未确认；natten 的 wheel 很可能只适用于特定架构）。
+  注意该文件装的是 flash_attn_3，对应 params.attn_backend=flash_attn_3，而不是官方脚本默认的 flash_attn。
+
+  【注意力后端】
+  官方脚本用 os.environ.setdefault("ATTN_BACKEND", "flash_attn")（inference_mv.py:38）。flash-attn 装不上时，
+  按官方 README.md:111-113 的做法改用 PyTorch 自带的 SDPA：把 configs/pixal3d_mv.yaml 的 params.attn_backend 设为 sdpa
+  （worker 在加载模型前会先检查对应模块能否 import，失败时给出明确报错）。两种后端数值上不保证逐位一致。
+
+  【natten 的编译参数】
+  NATTEN_CUDA_ARCH 取本机 GPU 的 compute capability（RTX 30 系 8.6、RTX 40 系 8.9、H100 9.0 等）。
+  官方 README 只写了 "xx" 占位符；上面用 nvidia-smi 自动取值的写法是本项目补的，**格式是否被 natten 0.21.0 接受尚未验证**
+  （多卡异构时只取了第一块卡）。编译需要 cmake、nvcc 和较多内存，NATTEN_N_WORKERS 过大可能 OOM。
+
+  【权重与外部资源（首次运行时按需下载到 <checkpoint_dir>）】
+  - TencentARC/Pixal3D 的多视图文件约 24.0 GB（见 configs/pixal3d_mv.yaml 的 allow_patterns）。
+  - camenduru/dinov3-vitl16-pretrain-lvd1689m 约 1.2 GB；官方会构造 4 个条件编码器实例，各自加载一份 DINOv3。
+  - NAF：torch.hub.load("valeoai/NAF", "naf", pretrained=True)，需要能访问 github.com（代码 zip + releases 里的 naf_release.pth），
+    缓存在 <checkpoint_dir>/torch_home/hub。torch.hub 取的是默认分支的最新代码，官方调用没有固定版本
+    （2026-12-29 时 HEAD 为 37f2dfc180f2de53d98bd601109c0da0dd6b0f43）；需要严格复现时，可以预先把该 commit 克隆到
+    <checkpoint_dir>/torch_home/hub/valeoai_NAF_main，torch.hub 发现缓存目录存在就不会重新下载。
+  - briaai/RMBG-2.0（gated）：默认不需要，见 configs/pixal3d_mv.yaml 的 skip_rembg_load_if_alpha。
+
+  【资源占用（来自官方文字说明，多视图没有官方数字，均未实测）】
+  - 官方 inference.py --low_vram 的帮助文本：单图模式峰值显存约 18 GB，低显存模式约 10~12 GB、速度更慢。
+  - 低显存模式下所有模型常驻 CPU 内存：4 个去噪网络（各约 5.4 GB）+ 3 个解码器 + 4 份 DINOv3，
+    估计需要 32 GB 以上的系统内存（估算值）。
+  - 官方脚本设置 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True（inference_mv.py:37），worker 在模块顶层做了同样的设置。
+
+  【已知坑】
+  - flex_gemm 首次运行会自动调优并写缓存文件；官方脚本把它放在仓库目录（inference_mv.py:39），
+    worker 改放到 <checkpoint_dir>/flex_gemm_autotune_cache.json，避免往 third_party/ 里写文件。
+  - transformers 需要带 DINOv3ViTModel 的版本（官方固定 4.57.3），不要和其它模型共用旧版 transformers 环境。
+  - 官方 GLB 的贴图是 WebP（EXT_texture_webp）；主环境的加载器若不支持，可用 worker 额外导出的 textured_png.glb。

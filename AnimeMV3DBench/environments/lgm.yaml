@@ -1,0 +1,115 @@
+# LGM（Pipeline ID: lgm）独立环境。格式见 docs/WORKER_PROTOCOL.md 第 4 节；
+# 依据见 docs/adapters/lgm.md 第 8 节。
+# 状态：本文件在无 GPU 的机器上编写，只做过静态核对（对照官方 readme.md / requirements.txt；
+#       下载并阅读了 kiui 0.2.7、tyro 0.7.3 的 wheel；通过 PyPI API / git ls-remote 确认各版本与 commit 存在），
+#       尚未实际安装验证，三个 CUDA 扩展都没有编译过。
+# 官方安装说明（readme.md「Install」）：
+#   pip install torch==2.1.0 torchvision==0.16.0 torchaudio==2.1.0 --index-url https://download.pytorch.org/whl/cu118
+#   pip install -U xformers --index-url https://download.pytorch.org/whl/cu118
+#   git clone --recursive https://github.com/ashawkey/diff-gaussian-rasterization && pip install ./diff-gaussian-rasterization
+#   pip install git+https://github.com/NVlabs/nvdiffrast          # for mesh extraction
+#   pip install -r requirements.txt
+name: lgm
+python: "3.10"                   # 官方未写；kiui 0.2.7 / pymeshlab 2023.12 均有 cp310 支持
+torch:
+  version: "2.1.0"               # readme 原样（"for example, we use torch 2.1.0 + cuda 11.8"）
+  torchvision: "0.16.0"          # readme 原样；infer.py:11 与 kiui.lpips 都 import torchvision
+  cuda: "cu118"                  # readme 原样
+pip:
+  # ---- 官方 requirements.txt（全部未固定版本，kiui 只写了 >= 0.2.3）；这里取 2024-04-03（官方 commit 日期）时的版本 ----
+  - numpy==1.26.4                # torch 2.1.0 不兼容 numpy 2.x
+  - tyro==0.7.3                  # core/options.py:1；convert.py 的命令行（下划线/连字符写法都接受，已读源码确认）
+  - einops==0.7.0
+  - imageio==2.34.0              # Gaussian 环绕视频（infer.py:148）
+  - imageio-ffmpeg==0.4.9
+  - packaging==24.0              # kiui.lpips / kiui.mesh
+  - pillow==10.3.0
+  - pygltflib==1.16.2            # kiui.mesh.Mesh.write_glb（convert.py 导出 GLB）
+  - rich==13.7.1                 # kiui.gridencoder.backend、nerfacc
+  - safetensors==0.4.2           # infer.py:12 读取 .safetensors 权重
+  - scikit-image==0.22.0         # 兼容网格提取在没有 PyMCubes 时的 marching cubes 后备
+  - scikit-learn==1.4.1.post1    # kiui.op.uv_padding 的 knn 后端（convert.py fit_mesh_uv）
+  - scipy==1.13.0                # kiui.cam（scipy.spatial.transform）
+  - tqdm==4.66.2
+  - trimesh==4.2.4               # kiui.mesh；worker 另存纯几何网格
+  - xatlas==0.0.9                # kiui.mesh.Mesh.auto_uv
+  - roma==1.4.4                  # core/utils.py:7
+  - plyfile==1.0.3               # core/gs.py save_ply / load_ply
+  # kiui：requirements.txt 写的是 `kiui >= 0.2.3`，**不能装最新版**：
+  # 0.4.x 已经删除了 LGM 用到的 kiui.lpips / kiui.nn / kiui.gridencoder / kiui.mesh_utils（已下载 0.4.1 的 wheel 确认）。
+  # 0.2.7 是官方 commit 日期（2024-04-03）之前的最后一个发布版（2024-03-28），包含全部所需模块。
+  - kiui==0.2.7
+  - lazy_loader==0.3             # kiui 的依赖
+  - varname==0.13.0
+  - objprint==0.2.3
+  # ---- requirements.txt 没有列出、但源码实际 import 的 ----
+  - opencv-python-headless==4.9.0.80   # kiui.op 顶层 `import cv2`（官方靠 rembg 的依赖带入）
+  - huggingface-hub==0.22.2      # worker 按需下载权重（官方 readme 用 wget）
+  - PyMCubes==0.1.4              # convert.py:13 `import mcubes`
+  - nerfacc==0.5.3               # convert.py:14；PyPI 上是纯 Python 包，CUDA 后端在首次使用时现场编译
+  - pymeshlab==2023.12.post1     # kiui.mesh_utils（convert.py 的 clean_mesh / decimate_mesh）；kiui 的补丁以 2023.12 接口为准
+  - ninja==1.11.1.1              # nvdiffrast / nerfacc / kiui.gridencoder 的现场编译
+  # ---- 编译 diff-gaussian-rasterization 时 --no-build-isolation 所需的构建工具 ----
+  - setuptools==69.2.0
+  - wheel==0.43.0
+pip_extra:
+  # readme：`pip install -U xformers --index-url .../cu118`（不带版本）。torch 2.1.0 对应 0.0.22.post7
+  #（已确认 cu118 索引里有 xformers-0.0.22.post7+cu118-cp310 wheel）。xformers 对 LGM 是可选的：
+  # core/attention.py:16-27 导入失败时回退到普通注意力，也可用环境变量 XFORMERS_DISABLED 关闭。
+  - "{python} -m pip install xformers==0.0.22.post7 --index-url https://download.pytorch.org/whl/cu118"
+  # readme：a modified gaussian splatting (+ depth, alpha rendering)。core/gs.py:76 依赖它返回 4 个值，
+  # 不能换成原版 3DGS 的光栅化器。官方克隆默认分支不固定版本；这里固定到 2026-12-29 的 main。
+  # setup.py 在构建时 import torch，必须 --no-build-isolation；pip 会自动拉取 third_party/glm 子模块。
+  - "{python} -m pip install --no-build-isolation \"git+https://github.com/ashawkey/diff-gaussian-rasterization.git@8829d14f814fccdaf840b7b0f3021a616583c0a1\""
+  # readme：pip install git+https://github.com/NVlabs/nvdiffrast（for mesh extraction，不固定版本）。
+  # 固定到 tag v0.3.3（729261dc，与本项目 TRELLIS / InstantMesh 环境相同）。
+  - "{python} -m pip install \"git+https://github.com/NVlabs/nvdiffrast.git@729261dc64c4241ea36efda84fbf532cc8b425b8\""
+post_install:
+  # 自检 1：只跑前向所需的导入（不触发任何现场编译）
+  - "cd {repo} && {python} -c \"import torch, torchvision, tyro, roma, plyfile, safetensors, kiui; from kiui.cam import orbit_camera; from kiui.lpips import LPIPS; import diff_gaussian_rasterization; from core.options import config_defaults; from core.models import LGM; from core.utils import get_rays; print(torch.__version__, torch.version.cuda, sorted(config_defaults))\""
+  # 自检 2：官方 convert.py 的全部导入。kiui.gridencoder 在 import 时就会断言 torch.cuda.is_available() 并现场编译，
+  # nerfacc 的 CUDA 后端在首次调用时编译；没有 GPU / nvcc 的机器上这一步必然失败，因此失败不致命，只打印提示。
+  - "cd {repo} && {python} -c \"import mcubes, nerfacc, nvdiffrast.torch, pymeshlab, xatlas, pygltflib; from kiui.mesh import Mesh; from kiui.mesh_utils import clean_mesh, decimate_mesh; from kiui.nn import MLP, trunc_exp; from kiui.gridencoder import GridEncoder; print('convert.py 依赖可导入')\" || echo '[lgm] convert.py 的依赖自检失败：官方网格提取暂不可用（Gaussian 前向不受影响）'"
+system_packages:
+  - build-essential              # g++：编译 diff-gaussian-rasterization、nvdiffrast 插件、nerfacc、kiui.gridencoder
+  - git
+  - "CUDA Toolkit 11.8（含 nvcc，须与 torch 的 CUDA 版本一致；PyTorch wheel 不带 nvcc）。CUDA 11.8 的 nvcc 只支持到 GCC 11"
+  - "libgl1 libglib2.0-0 libgomp1（pymeshlab 在无桌面的服务器上 import 时需要的系统库）"
+notes: |
+  【依赖来源：third_party/LGM/requirements.txt @ fe8d12cf，逐项对照】
+  | requirements.txt        | 本文件的处理 |
+  |-------------------------|-------------|
+  | torch / numpy / tyro / einops / imageio / imageio-ffmpeg / packaging / Pillow / pygltflib / rich / safetensors / scikit-image / scikit-learn / scipy / tqdm / trimesh / xatlas / roma / plyfile | 固定版本后安装 |
+  | kiui >= 0.2.3           | 固定 0.2.7（最新的 0.4.x 缺少所需模块，见上） |
+  | diffusers / transformers / accelerate | 不安装：只有 mvdream/（ImageDream/MVDream 多视图生成）用到，本适配器跳过该阶段 |
+  | rembg[gpu,cli]          | 不安装：抠图由主环境的预处理完成。注意它原本间接提供 opencv，所以显式安装 opencv-python-headless |
+  | gradio / dearpygui      | 不安装：app.py 网页 demo、gui.py 本地查看器 |
+  | lpips / matplotlib      | 不安装：训练损失用的是 kiui.lpips（worker 把 opt.lambda_lpips 置 0，不会构造）；matplotlib 只用于 kiui.vis |
+  requirements.txt **没有列出**、但官方 convert.py 实际需要的：PyMCubes、nerfacc、pymeshlab（经由 kiui.mesh_utils）、
+  以及 kiui.gridencoder 的现场编译环境（ninja + nvcc）。readme 只提到了 nvdiffrast。
+
+  【版本固定的含义】
+  官方 requirements.txt 没有固定任何版本。这里的版本取官方 commit 日期（2024-04-03）前后的发布版，
+  三个 git 依赖的 commit 为：
+    diff-gaussian-rasterization  8829d14f814fccdaf840b7b0f3021a616583c0a1（ashawkey fork，2026-12-29 的 main）
+    nvdiffrast                   729261dc64c4241ea36efda84fbf532cc8b425b8（tag v0.3.3）
+  这个组合**没有在任何机器上安装验证过**；安装完成后应保存 `pip freeze` 作为实际环境记录。
+
+  【已知坑 / 首次运行最可能出问题的地方】
+  - 现场编译四件套，全部需要 nvcc + g++ 且版本要和 torch 的 CUDA 一致：
+      diff-gaussian-rasterization（安装时编译）、nvdiffrast 插件（首次光栅化时）、
+      nerfacc CUDA 后端（首次调用时；官方预编译 wheel 只到 torch 2.0.0，没有 torch 2.1.0 的，已查其 wheel 索引确认）、
+      kiui.gridencoder（`from kiui.gridencoder import GridEncoder` 时，且要求 torch.cuda.is_available()）。
+    后三者的编译错误会出现在**第一次运行 convert.py 时**而不是安装阶段。Ubuntu 24.04 默认的 GCC 13 超出
+    CUDA 11.8 支持范围（需 `CC=gcc-11 CXX=g++-11`）；较新的 GCC 编译 diff-gaussian-rasterization 时可能报
+    `uint32_t does not name a type`（缺 <cstdint>）。
+  - convert.py 默认用 dr.RasterizeGLContext()（需要 EGL/OpenGL）；无显示器的服务器必须加官方开关 --force_cuda_rast
+    （configs/lgm.yaml 的 convert_force_cuda_rast 默认已打开）。
+  - kiui 版本：`pip install -r requirements.txt` 现在会装到 0.4.x，随后 `from kiui.lpips import LPIPS`
+    （core/models.py:7）直接 ImportError。必须固定 0.2.x/0.3.x；本文件用 0.2.7。
+  - LGM.__init__ 在 lambda_lpips>0（默认 1.0）时会构造 kiui.lpips.LPIPS(net='vgg')，触发下载 torchvision 的 VGG16
+    权重（约 0.5 GB）和 GitHub 上的 lpips 线性层权重。worker 把 opt.lambda_lpips 置 0 来避免（只影响训练损失）。
+  - CUDA 12.x 变体（未验证）：torch.cuda 改 cu121，xformers 的 --index-url 同步改为 cu121，CUDA Toolkit 用 12.1。
+  - 许可证：LGM 代码与权重为 MIT，kiui 为 Apache-2.0；但 diff-gaussian-rasterization（Inria/MPII Gaussian-Splatting
+    License）与 nvdiffrast（NVIDIA Source Code License）都**仅限非商业的研究/评估用途**，pymeshlab 为 GPLv3。
+    详见 docs/adapters/lgm.md 第 10 节。

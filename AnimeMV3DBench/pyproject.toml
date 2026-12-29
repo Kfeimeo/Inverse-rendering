@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "animemv3d"
+version = "0.1.0"
+description = "AnimeMV3DBench：多视图二次元角色三维重建 Benchmark 框架"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = [
+    "numpy", "scipy", "pillow", "trimesh", "scikit-image", "pyyaml", "numba", "xatlas",
+    "matplotlib", "pandas", "openpyxl", "tqdm", "imageio", "imageio-ffmpeg", "psutil", "jinja2",
+]
+
+[project.optional-dependencies]
+notebook = ["ipywidgets", "ipykernel", "nbclient", "nbformat", "nbconvert", "notebook"]
+metrics = ["torch", "torchvision", "lpips", "transformers"]
+background = ["rembg", "onnxruntime"]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+animemv3d = ["rendering/assets/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "gpu: 需要 NVIDIA GPU 与模型权重的冒烟测试（默认跳过）",
+    "slow: 耗时较长的测试",
+]

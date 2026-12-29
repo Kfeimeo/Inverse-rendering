@@ -1,0 +1,132 @@
+# TRELLIS（B3，Pipeline ID: trellis）配置。格式见 docs/WORKER_PROTOCOL.md 第 4 节；
+# 每个取值的源码依据（文件:行号）见 docs/adapters/trellis.md。
+# 状态：在无 GPU 的机器上编写。已做：py_compile、对照源码逐项核对接口、
+#       用"真实官方 pipeline/采样器源码 + 假的小模型"在 CPU 上走通适配器控制流。
+#       未做：依赖安装、权重下载、模型加载、真实推理、导出。
+method: trellis
+display_name: TRELLIS
+env: trellis                     # environments/trellis.yaml
+worker: workers/trellis_worker.py   # 只支持 stage: run
+requires_cuda: true              # 模型构造阶段就写死 cuda（cube2mesh.py:59、gaussian_model.py:66-69），没有 CPU 路径
+repo:
+  url: https://github.com/microsoft/TRELLIS
+  commit: 193e0502b5cb3eb5997ec457d5340e95d09b158e
+  dir: third_party/TRELLIS
+  # 注意：仓库带一个 git 子模块 trellis/representations/mesh/flexicubes
+  #（MaxtirError/FlexiCubes @ 815e075a2a400d06c48d94c347674344ed6ae5c5），当前检出里它是空目录，
+  # 必须先执行 `git -C third_party/TRELLIS submodule update --init --recursive`
+  #（environments/trellis.yaml 的 post_install 第 1 步；只检出父仓库固定的子模块 commit）。
+weights:
+  - hf_repo: microsoft/TRELLIS-image-large
+    revision: 25e0d31ffbebe4b5a97464dd851910efc3002d96   # 2026-12-29 通过 HF API 查到的 main（lastModified 2024-12-06）
+    # 只下载 pipeline.json 里引用的 6 个模型（约 3.0 GB）；两个编码器（ss_enc / slat_enc，约 0.3 GB）推理用不到。
+    # 须与下面 params.hf_allow_patterns 保持一致（worker 用同一组 pattern 取本地快照）。
+    allow_patterns:
+      - pipeline.json
+      - ckpts/ss_dec_*          # ss_dec_conv3d_16l8_fp16                0.15 GB
+      - ckpts/ss_flow_img_*     # ss_flow_img_dit_L_16l8_fp16            1.13 GB
+      - ckpts/slat_dec_*        # gs / mesh / rf 三个解码器，各约         0.17~0.18 GB
+      - ckpts/slat_flow_img_*   # slat_flow_img_dit_L_64l8p2_fp16        1.20 GB
+  # 没有列在这里、但运行时还会用到的外部资源：
+  #   - 图像条件编码器 DINOv2 ViT-L/14 reg：官方 pipeline 在加载时调用
+  #     torch.hub.load('facebookresearch/dinov2', 'dinov2_vitl14_reg')（trellis_image_to_3d.py:74），
+  #     首次运行从 GitHub 下载 dinov2 代码（main 分支，官方未固定版本）并从 dl.fbaipublicfiles.com 下载权重，
+  #     缓存到 <checkpoint_dir>/torch_home/hub。不是 HF 仓库，无法用 allow_patterns 描述。
+  #   - rembg 的 u2net：只有输入视图没有有效 alpha 时才会下载；本基准的输入都带 alpha，不会触发。
+# TRELLIS 的多图条件不含相机，对视图数量没有硬限制（1 张时与单图计算等价）；
+# worker 以 azimuth=0 的图作为第一张。stochastic 模式要求 steps >= 视图数，否则排在后面的视图不会被用到。
+supported_views: {min: 1, max: 4, required: [front]}
+
+params:
+  # ---- 权重（进入缓存哈希；worker 用 snapshot_download 固定 revision 后走官方的"本地目录"加载分支） ----
+  hf_repo: microsoft/TRELLIS-image-large
+  hf_revision: 25e0d31ffbebe4b5a97464dd851910efc3002d96
+  hf_allow_patterns:             # 须与上面 weights[0].allow_patterns 一致
+    - pipeline.json
+    - ckpts/ss_dec_*
+    - ckpts/ss_flow_img_*
+    - ckpts/slat_dec_*
+    - ckpts/slat_flow_img_*
+  local_model_dir: null          # 可选：直接指定含 pipeline.json 的本地目录（此时忽略上面三项）
+
+  # ---- 多图采样策略（run_multi_image 的 mode，trellis_image_to_3d.py:352；只有这两个取值） ----
+  #   stochastic     官方默认。第 k 个采样步只用第 (k % N) 张图做条件（:309-313），总前向次数与单图相同。
+  #                  约束：steps 应 >= 图片数 N，否则排在后面的图不会被用到（官方只打印警告）；
+  #                  steps 能被 N 整除时各视图步数相等。
+  #   multidiffusion 每个采样步对 N 张图各前向一次再取平均（:315-330），对 steps 无约束，
+  #                  与图片顺序无关；每步的网络前向次数由 2/1（CFG 区间内/外）变为 N+1/N。
+  multi_image_mode: stochastic
+  # 图片顺序：azimuth = 正面(azimuth=0)第一，其余按方位角递增（0→90→180→270）；
+  # 也可以写成视图名列表，例如 [front, back, left, right]。只影响 stochastic 的"哪一步用哪张图"。
+  view_order: azimuth
+
+  # ---- 采样器参数（两个阶段都是 FlowEulerGuidanceIntervalSampler） ----
+  # 这里采用官方多图示例 example_multi_image.py:29-36 的取值（Gradio demo 的默认值相同）。
+  # 权重仓库 pipeline.json 自带的默认值是两个阶段都为
+  #   {steps: 25, cfg_strength: 5.0, cfg_interval: [0.5, 1.0], rescale_t: 3.0}，
+  # 官方示例只覆盖 steps 与 cfg_strength；cfg_interval / rescale_t 在此显式写出以进入缓存哈希。
+  sparse_structure_sampler_params:   # 阶段 1：稀疏结构（16^3 潜变量 → 64^3 占据）
+    steps: 12
+    cfg_strength: 7.5
+    cfg_interval: [0.5, 1.0]         # 只在 t ∈ [0.5, 1] 时做 CFG
+    rescale_t: 3.0                   # 时间步重映射 t' = 3t / (1 + 2t)
+  slat_sampler_params:               # 阶段 2：结构化潜变量 SLat
+    steps: 12
+    cfg_strength: 3.0
+    cfg_interval: [0.5, 1.0]
+    rescale_t: 3.0
+  # num_samples 固定为 1（worker 只保存第一个样本）；seed 取 request.seed。
+
+  # ---- 输入预处理 ----
+  #   official  官方 run_multi_image(preprocess_image=True)：对每张图**各自**按 alpha>0.8*255 的包围盒
+  #             取正方形（边长 = 最大边 × 1.2）裁剪 → LANCZOS 缩放到 518×518 → RGB 乘 alpha 合成到黑底。
+  #             输入自带 alpha（非全 255）时跳过 rembg。与训练时条件图的处理一致（datasets/components.py:116-133），
+  #             但逐视图裁剪会破坏视图间的相对尺度（worker 把每个视图的缩放系数写进 metadata）。
+  #   aligned   基准已对齐图像直接输入：不裁剪，worker 自己复现官方 :112-115 的 518 缩放与黑底合成，
+  #             然后 run_multi_image(preprocess_image=False)（官方 app.py:155-159 也是用 False 传入已处理好的图）。
+  #             保留基准画布的统一尺度与对齐；前景占画面比例由基准画布决定（默认约 0.85，官方为 1/1.2≈0.833）。
+  preprocess_mode: official
+
+  # ---- 原始输出 ----
+  save_gaussian: true
+  # official = Gaussian.save_ply 的默认变换（结果 Y 朝下、正面 -Z）；none = transform=None，保持内部 Z-up 坐标。
+  gaussian_ply_transform: official
+  save_radiance_field: false       # true 时额外解码并保存辐射场（Strivec.state_dict，官方没有专门的导出函数）
+  save_raw_vertex_attrs: false     # true 时把原始网格的逐顶点属性（颜色 3 + 法线 3）另存为 .npy
+
+  # ---- 官方后处理 postprocessing_utils.to_glb（:399-464）的实参，取官方默认值 ----
+  to_glb:
+    simplify: 0.95                 # 网格简化：要**移除**的三角面比例（0.95 = 保留约 5%）；demo 滑块范围 0.9~0.98
+    fill_holes: true               # 移除不可见面 + 填补小孔
+    fill_holes_max_size: 0.04      # 允许处理的孔洞环面积上限
+    texture_size: 1024             # 纹理分辨率（像素）；demo 滑块范围 512~2048
+    verbose: true
+    # debug 固定为 false（true 会往当前目录写 dbg_*.ply）。
+    # to_glb 内部写死、无法配置的量：补洞可见性 1000 视角@1024、烘焙用 100 个 Gaussian 渲染视角@1024、
+    # 纹理优化 2500 步（lambda_tv=0.01）、最后的 Z-up→Y-up 轴变换。worker 会把它们写进 metadata.to_glb。
+  # request.generate_texture=false 时不调用 to_glb；此项为 true 则仍用相同实参调用官方 postprocess_mesh
+  #（减面 + 补洞），另存一份无纹理的后处理网格。
+  postprocess_geometry_when_untextured: true
+
+  # ---- 可选：官方 render_utils.render_video 渲染的环绕视频（左 Gaussian 颜色、右 mesh 法线） ----
+  render_video: false
+  video:
+    num_frames: 300                # render_video 默认值；demo 用 120
+    fps: 30                        # example_multi_image.py:46；demo 用 15
+    resolution: 512
+    r: 2                           # 相机距离
+    fov: 40                        # 视场角（度）
+    bg_color: [0, 0, 0]
+
+  # ---- 后端 / 显存 ----
+  # auto = 能导入 flash_attn 就用它（官方默认），否则回退 xformers；实际使用的后端写进 metadata.backend。
+  attn_backend: auto               # auto | flash_attn | xformers（对应环境变量 ATTN_BACKEND）
+  spconv_algo: native              # native | auto | implicit_gemm（环境变量 SPCONV_ALGO；官方示例用 native）
+  # 官方**没有**低显存选项。request.low_vram=true 且此项为 true 时，worker 启用适配器级的分阶段搬运：
+  # 各子模型只在用到的阶段驻留 GPU（不改官方源码、不改变数值结果，只减少权重常驻显存约 3 GB）。
+  low_vram_offload: true
+
+  # ---- 朝向人工修正 ----
+  # 在源码推导出的 raw_to_canonical 之上再绕 canonical +Y 旋转的角度（只允许 90 的整数倍）。
+  # 朝向推导尚未在 GPU 上实测；若实测发现系统性偏差，在这里修正而不是改代码。
+  extra_yaw_deg: 0.0

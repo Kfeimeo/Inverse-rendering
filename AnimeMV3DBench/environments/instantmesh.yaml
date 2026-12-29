@@ -1,0 +1,93 @@
+# InstantMesh（Pipeline ID: instantmesh）独立环境。格式见 docs/WORKER_PROTOCOL.md 第 4 节；
+# 依据见 docs/adapters/instantmesh.md 第 8 节。
+# 状态：本文件在无 GPU 的机器上编写，只做过静态核对（对照官方 README.md / requirements.txt；
+#       通过 PyPI API 确认各版本存在及其依赖约束），尚未实际安装验证。
+# 官方安装说明（README.md「Dependencies and Installation」）：
+#   Python>=3.10, PyTorch>=2.1.0, CUDA>=12.1
+#   pip install torch==2.1.0 torchvision==0.16.0 torchaudio==2.1.0 --index-url https://download.pytorch.org/whl/cu121
+#   pip install xformers==0.0.22.post7
+#   pip install -r requirements.txt
+name: instantmesh
+python: "3.10"                   # README：conda create --name instantmesh python=3.10
+torch:
+  version: "2.1.0"               # README 原样
+  torchvision: "0.16.0"          # README 原样；worker 用到 torchvision.transforms.v2.functional.resize（run.py:202）
+  cuda: "cu121"                  # README 原样（CUDA>=12.1）
+pip:
+  # ---- 官方 requirements.txt 中，重建阶段实际会 import 的包 ----
+  - transformers==4.34.1         # requirements.txt 固定版本；src/models/encoder/dino.py 依赖该版本的 ViT 内部接口
+  - huggingface-hub==0.17.3      # requirements.txt 未固定。transformers 4.34.1 → tokenizers<0.15 → tokenizers 0.14.1
+                                 # 要求 huggingface_hub<0.18（已通过 PyPI 元数据确认），所以只能取 0.17.x
+  - tokenizers==0.14.1
+  - einops==0.7.0                # requirements.txt 未固定；取 2024-04（InstantMesh 发布时）的版本，下同
+  - omegaconf==2.3.0
+  - trimesh==4.3.0               # 官方 save_obj（mesh_util.py:18-28）与 worker 的 PLY 导出
+  - xatlas==0.0.9                # mesh_util.py:10 顶层 import；UV 展开（mesh_util.py:161-181）
+  - imageio==2.34.0              # requirements.txt: imageio[ffmpeg]；仅 params.save_video 用到
+  - imageio-ffmpeg==0.4.9
+  # ---- requirements.txt 没有列出、但源码实际 import 的（官方环境里由 rembg 等间接带入） ----
+  - opencv-python-headless==4.9.0.80   # mesh_util.py:12 `import cv2`（官方靠 rembg 的依赖带入）
+  - numpy==1.26.4                # torch 2.1.0 不兼容 numpy 2.x
+  - pillow==10.3.0
+  - safetensors==0.4.2           # transformers 的依赖
+  - requests==2.31.0             # dino_wrapper.py:68 `import requests`
+  - ninja==1.11.1.1              # README「conda install Ninja」：nvdiffrast 0.3.x 首次调用时现场编译 CUDA 插件要用
+pip_extra:
+  # requirements.txt 最后一行：git+https://github.com/NVlabs/nvdiffrast/（官方不固定版本）。
+  # 这里固定到 tag v0.3.3（729261dc，已用 git ls-remote 确认；与本项目 TRELLIS 环境相同）。
+  # 0.3.x 是纯 Python 包，CUDA 插件在第一次创建 RasterizeCudaContext 时用 ninja + nvcc 现场编译；
+  # 没有 GPU 的机器上也能 import（CPU 冒烟路径因此不需要占位模块）。
+  - "{python} -m pip install \"git+https://github.com/NVlabs/nvdiffrast.git@729261dc64c4241ea36efda84fbf532cc8b425b8\""
+post_install:
+  # 自检（只验证能导入；不代表能推理，推理需要 GPU 冒烟测试）。
+  # 注意 InstantMesh 的顶层包名是 `src`，必须在它自己的仓库目录下导入。
+  - "cd {repo} && {python} -c \"import torch, torchvision, transformers, einops, omegaconf, xatlas, trimesh, cv2, nvdiffrast.torch; from src.models.lrm_mesh import InstantMesh; from src.utils.camera_util import spherical_camera_pose, FOV_to_intrinsics; from src.utils.mesh_util import save_obj, save_obj_with_mtl; print(torch.__version__, torch.version.cuda, transformers.__version__)\""
+system_packages:
+  - build-essential              # g++：nvdiffrast 插件现场编译
+  - git
+  - "CUDA Toolkit 12.1（含 nvcc，须与 torch 的 CUDA 版本一致；PyTorch wheel 不带 nvcc）。README：conda install cuda -c nvidia/label/cuda-12.1.0"
+  - "libgl1 libglib2.0-0（若改用非 headless 的 opencv-python 才需要）"
+notes: |
+  【依赖来源：third_party/InstantMesh/requirements.txt @ 08822c52，逐项对照】
+  | requirements.txt        | 本文件的处理 |
+  |-------------------------|-------------|
+  | pytorch-lightning==2.1.2 | 不安装：只有 run.py（seed_everything）、train.py、src/model*.py（训练用 LightningModule）用到；worker 不 import 它们 |
+  | gradio==3.41.2          | 不安装：app.py 网页 demo |
+  | huggingface-hub         | 固定 0.17.3（见上，受 tokenizers 0.14.1 约束） |
+  | einops / omegaconf / trimesh / xatlas / imageio[ffmpeg] | 固定版本后安装 |
+  | torchmetrics / webdataset / tensorboard | 不安装：训练用 |
+  | accelerate / diffusers==0.20.2 / bitsandbytes | 不安装：Zero123++ 多视图生成用，本适配器跳过该阶段 |
+  | PyMCubes                | 不安装：只有 src/models/lrm.py（InstantNeRF 变体）import mcubes；本适配器只支持 instant-mesh-* |
+  | rembg                   | 不安装：抠图由主环境的预处理完成。注意它原本间接提供 opencv，所以这里显式安装 opencv-python-headless |
+  | transformers==4.34.1    | 原样 |
+  | plyfile                 | 不安装：源码中未见 import |
+  | git+https://github.com/NVlabs/nvdiffrast/ | 固定到 v0.3.3 |
+  | README: xformers==0.0.22.post7 | 不安装：只给 diffusers（Zero123++）用，LRM 重建网络用的是 torch.nn.MultiheadAttention |
+
+  如果想在同一环境里原样运行官方 `python run.py ...` 做对照，需要补装上表中「不安装」的包
+  （pytorch-lightning==2.1.2 diffusers==0.20.2 accelerate rembg xformers==0.0.22.post7 等）。
+  注意 diffusers 0.20.2 依赖 huggingface_hub 的 cached_download（已在 0.26 移除），与这里的 0.17.3 兼容。
+
+  【版本固定的含义】
+  官方只固定了 4 个包（pytorch-lightning / gradio / transformers / diffusers），其余不写版本。
+  为了可复现这里全部固定：未固定的包取 2024-04（InstantMesh 首次发布）前后的版本。
+  这个组合**没有在任何机器上安装验证过**；安装完成后应保存 `pip freeze` 作为实际环境记录。
+
+  【已知坑 / 首次运行最可能出问题的地方】
+  - 显存：FlexiCubes 128³ 网格的权重预测会一次性 index_select 出约 15 GiB 的张量（synthesizer_mesh.py:76，
+    静态估算，未实测），24 GB 以下的显卡很可能在 extract_mesh 处 OOM。官方 app.py 的做法是把扩散模型与重建模型
+    放到两块 GPU；本适配器不加载扩散模型，但重建阶段本身的峰值不变。非官方的缓解手段：params.grid_res=96 / 64。
+  - nvdiffrast 0.3.3 在**第一次创建 RasterizeCudaContext 时**才编译插件（缓存在 ~/.cache/torch_extensions），
+    所以编译错误（缺 nvcc、GCC 版本过新等）会出现在 model_load 阶段的 init_flexicubes_geometry，而不是安装阶段。
+    备选：改装 0.4.0（与 third_party/nvdiffrast 同一 commit 253ac4fc，安装时编译，需要 --no-build-isolation）；
+    其接口与 InstantMesh 的调用（RasterizeCudaContext / rasterize / interpolate / antialias / DepthPeeler）一致，
+    但在 torch 2.1.0 上能否编译未验证，且没有 CUDA 编译产物时 `import nvdiffrast.torch` 会直接失败。
+  - 包名冲突：InstantMesh 的顶层包叫 `src`，本项目根目录下也有 src/。worker 会检查 `import src` 解析到的路径，
+    不要把项目根目录加进 PYTHONPATH 再启动 worker。
+  - 首次加载需要联网：facebook/dino-vitb16（0.34 GB）与 instant_mesh_large.ckpt（1.51 GB），缓存到 <checkpoint_dir>/hf_home。
+    huggingface_hub 0.17.x 只认 HF_HOME / HUGGINGFACE_HUB_CACHE（不认 HF_HUB_CACHE）；_common.setup_hf_cache 设置的
+    HF_HOME 已足够，两者指向同一目录。
+  - torch.load：官方 ckpt 是 Lightning checkpoint（含非张量对象）。torch 2.1.0 没有问题；若升级到 torch>=2.6
+    （默认 weights_only=True），worker 已显式传 weights_only=False。
+  - 许可证：InstantMesh 代码与权重为 Apache-2.0，但仓库内的 FlexiCubes / 渲染相关文件带 NVIDIA 版权头，
+    nvdiffrast 为 NVIDIA Source Code License（仅限非商业研究/评估）。详见 docs/adapters/instantmesh.md 第 10 节。

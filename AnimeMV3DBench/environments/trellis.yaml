@@ -1,0 +1,135 @@
+# TRELLIS（Pipeline ID: trellis）独立环境。格式见 docs/WORKER_PROTOCOL.md 第 4 节；
+# 依据与调研见 docs/adapters/trellis.md 第 8 节。
+# 状态：本文件在无 GPU 的机器上编写，只做过静态核对（逐项对照官方 setup.sh；确认各版本号 / wheel / commit 存在），
+#       尚未实际安装验证。
+# 官方安装命令（README.md:66）：
+#   . ./setup.sh --new-env --basic --xformers --flash-attn --diffoctreerast --spconv --mipgaussian --kaolin --nvdiffrast
+name: trellis
+python: "3.10"                   # setup.sh:71 `conda create -n trellis python=3.10`
+torch:
+  version: "2.4.0"               # setup.sh:73 `conda install pytorch==2.4.0 torchvision==0.19.0 pytorch-cuda=11.8`
+  torchvision: "0.19.0"
+  cuda: "cu118"                  # 官方默认 CUDA 11.8；CUDA 12.x 变体见 notes
+pip:
+  # ---- setup.sh:110（--basic）：官方不写版本号，这里固定为官方发布时期（2024-12）前后的版本 ----
+  - pillow==10.4.0
+  - imageio==2.36.1
+  - imageio-ffmpeg==0.5.1
+  - tqdm==4.67.1
+  - easydict==1.13
+  - opencv-python-headless==4.10.0.84
+  - scipy==1.14.1
+  - ninja==1.11.1.3              # nvdiffrast 0.3.x 首次调用时现场编译 CUDA 插件要用
+  - rembg==2.0.60                # trellis_image_to_3d.py:9 顶层 import（输入自带 alpha 时不会真正调用）
+  - onnxruntime==1.20.1          # rembg 的推理后端（CPU 版即可）
+  - trimesh==4.5.3
+  - open3d==0.18.0               # trellis_text_to_3d.py:6 顶层 import；pipelines/__init__.py 会连带导入，图像管线也绕不开
+  - xatlas==0.0.9                # to_glb 展 UV
+  - pyvista==0.44.2              # to_glb 减面（decimate）；会带入 vtk<9.4
+  - pymeshfix==0.17.0            # to_glb 补洞用 `from pymeshfix import _meshfix` / `_meshfix.PyTMesh`（私有接口，勿随意升级）
+  - igraph==0.11.8               # to_glb 的 mincut
+  - transformers==4.46.3         # trellis_text_to_3d.py:5 顶层 import
+  # ---- setup.sh:249（--spconv，CUDA 11 → spconv-cu118）----
+  - spconv-cu118==2.3.6
+  # ---- setup.sh 没有列出、但源码实际 import 的（官方靠其他包的传递依赖带入）----
+  - numpy==1.26.4                # kaolin 0.17.0 要求 numpy<2.0
+  - huggingface_hub==0.26.5      # pipelines/base.py:33、models/__init__.py:58；worker 用 snapshot_download 固定 revision
+  - safetensors==0.4.5           # models/__init__.py:51
+  - plyfile==1.1                 # representations/gaussian/gaussian_model.py:3（也是 utils3d 的依赖）
+  # ---- 编译 CUDA 扩展时 --no-build-isolation 所需的构建工具 ----
+  - setuptools==75.6.0
+  - wheel==0.45.1
+pip_extra:
+  # setup.sh:134（--xformers；torch 2.4.0 + CUDA 11.8 对应 xformers 0.0.27.post2）
+  - "{python} -m pip install xformers==0.0.27.post2 --index-url https://download.pytorch.org/whl/cu118"
+  # setup.sh:111（官方固定的 utils3d commit，原样沿用）
+  - "{python} -m pip install \"git+https://github.com/EasternJournalist/utils3d.git@9a4eb15e4021b67b12c460c7057d642626897ec8\""
+  # setup.sh:197（--kaolin）。官方对 torch 2.4.0 一律用 torch-2.4.0_cu121.html，即使 CUDA 是 11.8；
+  # 这里改用与本环境 CUDA 一致的 cu118 索引（已确认该索引有 kaolin-0.17.0-cp310 linux wheel），并固定版本。
+  # TRELLIS 只通过 FlexiCubes 子模块用到 kaolin.utils.testing.check_tensor（flexicubes.py:17）。
+  - "{python} -m pip install kaolin==0.17.0 -f https://nvidia-kaolin.s3.us-east-2.amazonaws.com/torch-2.4.0_cu118.html"
+  # setup.sh:207-209（--nvdiffrast）：官方克隆 master 不固定版本。这里固定到 v0.3.3（2024-09-30，
+  # TRELLIS 发布时的 master；纯 Python 包，CUDA 插件在首次调用时用 ninja + nvcc 现场编译）。
+  # 0.4.0 改成安装时编译，其文档建议 PyTorch 2.7+，与本环境的 torch 2.4.0 不匹配，备选方案见 notes。
+  - "{python} -m pip install \"git+https://github.com/NVlabs/nvdiffrast.git@729261dc64c4241ea36efda84fbf532cc8b425b8\""
+  # setup.sh:227-229（--mipgaussian）：mip-splatting 仓库里的 diff-gaussian-rasterization（带 kernel_size / subpixel_offset
+  # 参数的版本，renderers/gaussian_render.py:70-79 依赖这两个参数，不能换成原版 3DGS 的光栅化器）。
+  # 官方克隆 master；这里固定到 2026-12-29 的 master commit。setup.py 在构建时 import torch，必须 --no-build-isolation。
+  - "{python} -m pip install --no-build-isolation \"git+https://github.com/autonomousvision/mip-splatting.git@dda02ab5ecf45d6edb8c540d9bb65c7e451345a9#subdirectory=submodules/diff-gaussian-rasterization\""
+post_install:
+  # 1) 初始化官方仓库的 FlexiCubes 子模块（README.md:50 要求 `git clone --recurse-submodules`）。
+  #    只检出父仓库已固定的 commit 815e075a2a400d06c48d94c347674344ed6ae5c5，不会更新 TRELLIS 本身。
+  - "git -C {repo} submodule update --init --recursive"
+  # 2) setup.sh:173（--flash-attn）：官方是不带版本的 `pip install flash-attn`（源码包，往往要现场编译很久）。
+  #    这里直接装官方 release 的预编译 wheel（已确认该 URL 存在：cu118 + torch2.4 + cp310）。
+  #    失败不致命：worker 的 attn_backend=auto 会回退到 xformers。
+  - "{python} -m pip install \"https://github.com/Dao-AILab/flash-attention/releases/download/v2.6.3/flash_attn-2.6.3+cu118torch2.4cxx11abiFALSE-cp310-cp310-linux_x86_64.whl\" || echo '[trellis] flash-attn 安装失败：将使用 xformers 注意力后端'"
+  # 3) setup.sh:217-219（--diffoctreerast）：只用于渲染辐射场（params.render_video 且 save_radiance_field 时），
+  #    默认流程用不到，失败不致命。pip 从 git 安装时会自动拉取其 lib/glm 子模块。
+  - "{python} -m pip install --no-build-isolation \"git+https://github.com/JeffreyXiang/diffoctreerast.git@b09c20b84ec3aace4729e6e18a613112320eca3a\" || echo '[trellis] diffoctreerast 安装失败：辐射场渲染不可用（默认流程不受影响）'"
+  # 4) 自检（只验证能导入；不代表能推理，推理需要 GPU 冒烟测试）
+  - "test -f {repo}/trellis/representations/mesh/flexicubes/flexicubes.py"
+  - "{python} -c \"import torch, torchvision, xformers, spconv, kaolin, utils3d, nvdiffrast, rembg, open3d, xatlas, pyvista, igraph, transformers; from pymeshfix import _meshfix; import diff_gaussian_rasterization; print(torch.__version__, torch.version.cuda, 'kaolin', kaolin.__version__, 'nvdiffrast', nvdiffrast.__version__)\""
+system_packages:
+  - build-essential              # gcc/g++：编译 diff-gaussian-rasterization、diffoctreerast、nvdiffrast 插件
+  - git
+  - "CUDA Toolkit 11.8（含 nvcc，须与 torch 的 CUDA 版本一致；PyTorch wheel 不带 nvcc）。CUDA 11.8 的 nvcc 只支持到 GCC 11"
+  - "libgl1 libglib2.0-0 libxrender1 libgomp1（open3d / pyvista(vtk) 在无桌面的服务器上 import 时需要的系统库）"
+notes: |
+  【依赖来源：third_party/TRELLIS/setup.sh @ 193e0502，逐项对照】
+  | setup.sh 选项 / 行号            | 官方命令                                            | 本文件的处理 |
+  |--------------------------------|----------------------------------------------------|-------------|
+  | --new-env :71-73               | python 3.10, pytorch 2.4.0, torchvision 0.19.0, cuda 11.8 | 原样（改用 pip wheel） |
+  | --basic :110                   | pip install pillow imageio ... transformers（无版本） | 逐个固定版本 |
+  | --basic :111                   | utils3d @ 9a4eb15e                                  | 原样 |
+  | --xformers :134                | xformers==0.0.27.post2（cu118 索引）                 | 原样 |
+  | --flash-attn :173              | pip install flash-attn                              | 固定 2.6.3 预编译 wheel，失败可回退 |
+  | --kaolin :197                  | kaolin -f torch-2.4.0_cu121.html                    | 改为 cu118 索引并固定 0.17.0 |
+  | --nvdiffrast :207-209          | git clone master + pip install                      | 固定 v0.3.3 |
+  | --diffoctreerast :217-219      | git clone --recurse-submodules master + pip install | 固定 commit，可选 |
+  | --mipgaussian :227-229         | git clone master + pip install submodules/diff-gaussian-rasterization | 固定 commit |
+  | --spconv :249                  | spconv-cu118                                        | 固定 2.3.6 |
+  | --vox2seq :235-243             | 官方 demo 安装命令不含此项                            | 不安装（已发布权重的注意力是 full / swin，不走 serialized 分支） |
+  | --train :114-119, --demo :259  | tensorboard / pillow-simd / gradio 等               | 不安装（训练与网页 demo 才需要） |
+
+  【版本固定的含义】
+  官方 setup.sh 对大多数包不写版本、对三个 CUDA 扩展仓库直接克隆 master。为了可复现，这里全部固定；
+  其中 pip 包取 2024-12（TRELLIS 发布）前后的版本，三个 git 仓库的 commit 为：
+    nvdiffrast       729261dc64c4241ea36efda84fbf532cc8b425b8（tag v0.3.3）
+    mip-splatting    dda02ab5ecf45d6edb8c540d9bb65c7e451345a9（2026-12-29 的 master）
+    diffoctreerast   b09c20b84ec3aace4729e6e18a613112320eca3a（2026-12-29 的 master）
+  这些组合**没有在任何机器上安装验证过**。传递依赖（vtk、dash、warp-lang、usd-core、scikit-image 等）未固定，
+  安装完成后应保存一份 `pip freeze` 作为实际环境记录。
+
+  【CUDA 12.x 变体（未验证）】
+  本机 CUDA Toolkit 是 12.x 时，把 torch.cuda 改为 cu121，并同步修改：
+    - xformers：--index-url https://download.pytorch.org/whl/cu121（版本仍是 0.0.27.post2，setup.sh:148）
+    - spconv：spconv-cu120（setup.sh:250）
+    - kaolin：-f https://nvidia-kaolin.s3.us-east-2.amazonaws.com/torch-2.4.0_cu121.html
+    - flash-attn：.../v2.6.3/flash_attn-2.6.3+cu123torch2.4cxx11abiFALSE-cp310-cp310-linux_x86_64.whl（已确认存在）
+    - system_packages：CUDA Toolkit 12.1+
+  RTX 50 系等只被新版 CUDA/PyTorch 支持的显卡无法使用 torch 2.4.0；官方 setup.sh 中 kaolin / xformers 的版本表
+  最高只到 torch 2.5.0，更高版本需要自行验证全部扩展。
+
+  【已知坑 / 首次运行最可能出问题的地方】
+  - FlexiCubes 子模块：third_party/TRELLIS 当前检出里 trellis/representations/mesh/flexicubes 是空目录，
+    不初始化（post_install 第 1 步）就无法 import trellis。worker 启动时会检查并给出明确报错。
+  - 编译三件套（diff-gaussian-rasterization、diffoctreerast、nvdiffrast 插件）都需要 nvcc + g++，且 nvcc 的版本要和
+    torch 的 CUDA 版本一致。Ubuntu 24.04 默认的 GCC 13 超出 CUDA 11.8 支持范围（需 `CC=gcc-11 CXX=g++-11`）；
+    较新的 GCC 编译 diff-gaussian-rasterization 时还可能报 `uint32_t does not name a type`（缺 <cstdint>）。
+  - nvdiffrast 0.3.3 在**第一次调用光栅化时**才编译插件（缓存在 ~/.cache/torch_extensions），
+    所以编译错误会出现在首次推理的 to_glb 阶段而不是安装阶段。
+    备选：改装 0.4.0（与 third_party/nvdiffrast 同一 commit，安装时编译）：
+      {python} -m pip install --no-build-isolation "git+https://github.com/NVlabs/nvdiffrast.git@253ac4fcea7de5f396371124af597e6cc957bfae"
+    其接口（RasterizeCudaContext / rasterize / interpolate / texture / antialias）与 TRELLIS、utils3d 的调用一致，
+    但官方文档建议 PyTorch 2.7+，在 torch 2.4.0 上能否编译未验证。
+  - Pipeline.from_pretrained 里有裸 except（trellis/pipelines/base.py:41-44）：任何模型构造失败（缺 kaolin、
+    spconv 加载失败等）都会被吞掉，然后报一个误导性的 HuggingFace 仓库名错误（把 "ckpts/xxx" 当成仓库）。
+    看到这类报错时先跑一遍上面的导入自检。
+  - 首次加载需要联网：DINOv2 由 torch.hub.load('facebookresearch/dinov2', 'dinov2_vitl14_reg') 下载
+    （GitHub 代码 + dl.fbaipublicfiles.com 权重，缓存到 <checkpoint_dir>/torch_home/hub）。官方没有固定 dinov2 的代码版本，
+    取的是它的 main 分支；该分支后续改动可能影响加载。
+  - 显存：官方 README.md:41 要求至少 16 GB 显存的 NVIDIA GPU，并且只在 Linux 上测试过。
+  - 许可证：TRELLIS 本身为 MIT，但 nvdiffrast（NVIDIA Source Code License）、diff-gaussian-rasterization 与
+    diffoctreerast（Inria/MPII Gaussian-Splatting License）都**仅限非商业的研究/评估用途**；
+    pymeshfix 0.17.0 为 GPLv3、igraph 为 GPL、plyfile 为 GPLv3+、easydict 为 LGPLv3。详见 docs/adapters/trellis.md 第 7 节。
